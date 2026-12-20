@@ -426,7 +426,7 @@
   const TANK_SIZE = 32;
   const SPEED = 140; // px/sec
   const BULLET_SPEED = 320;
-  const FIRE_COOLDOWN = 0.45;
+  const FIRE_COOLDOWN = 0.75;
   const PREFIX = 'tank-bc-ru-';
 
   // 0: empty, 1: brick, 2: steel, 3: bush, 4: water
@@ -662,7 +662,7 @@
 
   function fireTank(t) {
     if (!t.alive || t.cd > 0) return;
-    t.cd = Math.max(0.16, FIRE_COOLDOWN - (t.power || 0) * 0.08);
+    t.cd = Math.max(0.42, FIRE_COOLDOWN - (t.power || 0) * 0.10);
     const cx = t.x + TANK_SIZE / 2;
     const cy = t.y + TANK_SIZE / 2;
     const offsets = (t.power || 0) >= 3 ? [-7, 7] : [0];
@@ -961,6 +961,22 @@
     ctx.fillRect(-2.5, -18, 5, 14);
     ctx.restore();
     ctx.globalAlpha = 1;
+
+    // Visible upgrade level: gold stars above the tank.
+    const level = Math.min(3, t.power || 0);
+    if (level > 0) {
+      ctx.save();
+      ctx.font = 'bold 12px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#17202a';
+      ctx.fillStyle = '#f6e05e';
+      const mark = '★'.repeat(level);
+      ctx.strokeText(mark, cx, t.y - 7);
+      ctx.fillText(mark, cx, t.y - 7);
+      ctx.restore();
+    }
   }
 
   function render() {
