@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Танчики Онлайн v5 (Battle City P2P)</title>
+<title>Танчики Онлайн v6 (Battle City P2P)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
@@ -298,6 +298,20 @@
     border-color: var(--accent);
     transform: scale(0.95);
   }
+  #exit-btn {
+    display: none;
+    background: #742a2a;
+    border: 1px solid #fc8181;
+    color: #fff;
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  #exit-btn.visible { display: inline-flex; }
   #sound-btn {
     background: transparent;
     border: 1px solid #4a5568;
@@ -314,8 +328,9 @@
 
 <div id="hud">
   <div class="score-box"><span class="dot p1"></span> P1: <span id="s1">0</span></div>
-  <div id="room-badge">v5 • Офлайн</div>
+  <div id="room-badge">v6 • Офлайн</div>
   <div class="score-box"><span id="s2">0</span> :P2 <span class="dot p2"></span></div>
+  <button id="exit-btn" type="button" title="Выйти из игры">ВЫХОД</button>
   <button id="sound-btn" title="Звук">🔊</button>
 </div>
 
@@ -336,7 +351,7 @@
 <div id="lobby">
   <div class="card">
     <h1>Танчики Онлайн</h1>
-    <div class="ver-badge">Версия v5</div>
+    <div class="ver-badge">Версия v6</div>
     <div class="sub">Мультиплеер по сети • Только цифры для входа</div>
 
     <button id="btn-host" type="button" class="btn btn-primary">Создать комнату (Игрок 1)</button>
@@ -354,8 +369,15 @@
       <button id="btn-join" type="button" class="btn btn-secondary" style="width:auto;margin:0;padding:0 18px;">Войти</button>
     </div>
 
-    <div class="divider">ИЛИ ПОТРЕНИРОВАТЬСЯ</div>
-    <button id="btn-bot" type="button" class="btn btn-bot">Играть против бота</button>
+    <div class="divider">ТРЕНИРОВКА</div>
+    <label for="bot-count" style="display:block;text-align:left;font-size:13px;color:#cbd5e0;margin:0 0 6px;">Количество ботов</label>
+    <select id="bot-count" style="width:100%;padding:11px 12px;margin:0 0 10px;border-radius:9px;border:1px solid #4a5568;background:#111418;color:#edf2f7;font-size:15px;">
+      <option value="1">1 бот — легко</option>
+      <option value="2">2 бота</option>
+      <option value="3">3 бота</option>
+      <option value="4">4 бота — сложно</option>
+    </select>
+    <button id="btn-bot" type="button" class="btn btn-bot">Играть против ботов</button>
 
     <div id="status-msg"></div>
   </div>
@@ -454,6 +476,8 @@
   let joyDir = -1;
   let touchFire = false;
   let remoteInput = { dir: -1, fire: false };
+  let botCount = 1;
+  const botBrains = {};
 
   function resetMap() {
     map = BASE_MAP.map(row => row.slice());
@@ -462,20 +486,31 @@
   function spawnTank(id) {
     if (id === 0) {
       return { id: 0, x: 4, y: SIZE - TANK_SIZE - 4, dir: 0, cd: 0, alive: true, respawn: 0, invuln: 2.0, color: '#f5b942', barrel: '#fff3c4' };
-    } else {
-      return { id: 1, x: SIZE - TANK_SIZE - 4, y: 4, dir: 2, cd: 0, alive: true, respawn: 0, invuln: 2.0, color: '#4fd1c5', barrel: '#c6f6d5' };
     }
+    const slots = [24, 144, 264, 384];
+    const colors = ['#4fd1c5', '#68d391', '#f687b3', '#b794f4'];
+    const barrels = ['#c6f6d5', '#c6f6d5', '#fed7e2', '#e9d8fd'];
+    const n = Math.min(4, Math.max(1, id));
+    return { id, x: slots[n - 1], y: 4, dir: 2, cd: 0, alive: true, respawn: 0, invuln: 2.0, color: colors[n - 1], barrel: barrels[n - 1] };
   }
 
   function startGame(selectedMode, codeText) {
     mode = selectedMode;
     resetMap();
-    tanks = [spawnTank(0), spawnTank(1)];
+    botCount = selectedMode === 'bot' ? Math.min(4, Math.max(1, Number(document.getElementById('bot-count').value) || 1)) : 1;
+    tanks = [spawnTank(0)];
+    if (selectedMode === 'bot') {
+      for (let id = 1; id <= botCount; id++) tanks.push(spawnTank(id));
+    } else {
+      tanks.push(spawnTank(1));
+    }
+    Object.keys(botBrains).forEach(k => delete botBrains[k]);
     bullets = [];
     particles = [];
     score = [0, 0];
     updateHud();
-    roomBadge.textContent = 'v4 • ' + codeText;
+    roomBadge.textContent = 'v6 • ' + codeText;
+    document.getElementById('exit-btn').classList.add('visible');
     lobbyEl.classList.add('hidden');
     gameStarted = true;
     initAudio();
@@ -634,44 +669,43 @@
   }
 
   // ---- Bot AI ----
-  let botDir = 2;
-  let botTimer = 0;
-  function getBotInput(dt) {
-    botTimer -= dt;
-    const b = tanks[1];
+  function getBotInput(id, dt) {
+    const b = tanks.find(t => t.id === id);
     const p = tanks[0];
     if (!b || !b.alive) return { dir: -1, fire: false };
+    const brain = botBrains[id] || (botBrains[id] = { dir: 2, timer: Math.random() * 0.5 });
+    brain.timer -= dt;
     let fire = false;
-    if (p.alive) {
-      const sameCol = Math.abs((b.x - p.x)) < 26;
-      const sameRow = Math.abs((b.y - p.y)) < 26;
-      if (sameCol) { botDir = p.y < b.y ? 0 : 2; fire = true; }
-      else if (sameRow) { botDir = p.x < b.x ? 3 : 1; fire = true; }
+    if (p && p.alive) {
+      const sameCol = Math.abs(b.x - p.x) < 30;
+      const sameRow = Math.abs(b.y - p.y) < 30;
+      if (sameCol) { brain.dir = p.y < b.y ? 0 : 2; fire = true; }
+      else if (sameRow) { brain.dir = p.x < b.x ? 3 : 1; fire = true; }
     }
-    if (botTimer <= 0) {
-      botTimer = 0.8 + Math.random() * 1.4;
-      if (Math.random() < 0.65 && p.alive) {
-        if (Math.abs(p.x - b.x) > Math.abs(p.y - b.y)) botDir = p.x < b.x ? 3 : 1;
-        else botDir = p.y < b.y ? 0 : 2;
-      } else {
-        botDir = Math.floor(Math.random() * 4);
-      }
-      if (Math.random() < 0.45) fire = true;
+    if (brain.timer <= 0) {
+      brain.timer = 0.65 + Math.random() * 1.25;
+      if (p && p.alive && Math.random() < 0.78) {
+        if (Math.abs(p.x - b.x) > Math.abs(p.y - b.y)) brain.dir = p.x < b.x ? 3 : 1;
+        else brain.dir = p.y < b.y ? 0 : 2;
+      } else brain.dir = Math.floor(Math.random() * 4);
+      if (Math.random() < 0.55) fire = true;
     }
-    const nx = b.x + DX[botDir] * 4;
-    const ny = b.y + DY[botDir] * 4;
-    if (tankBlocked(nx, ny, 1)) {
-      fire = Math.random() < 0.6;
-      if (botTimer < 0.5) botDir = (botDir + 1 + Math.floor(Math.random() * 2)) % 4;
+    const nx = b.x + DX[brain.dir] * 4;
+    const ny = b.y + DY[brain.dir] * 4;
+    if (tankBlocked(nx, ny, id)) {
+      fire = Math.random() < 0.7;
+      if (brain.timer < 0.5) brain.dir = (brain.dir + 1 + Math.floor(Math.random() * 2)) % 4;
     }
-    return { dir: botDir, fire };
+    return { dir: brain.dir, fire };
   }
 
   // ---- Simulation Step (Authoritative on Host / Bot) ----
   function stepSim(dt) {
-    const p1In = getLocalInput();
-    const p2In = mode === 'bot' ? getBotInput(dt) : remoteInput;
-    const inputs = [p1In, p2In];
+    const inputs = {};
+    inputs[0] = getLocalInput();
+    if (mode === 'bot') {
+      for (let id = 1; id < tanks.length; id++) inputs[id] = getBotInput(id, dt);
+    } else inputs[1] = remoteInput;
 
     for (const t of tanks) {
       if (!t.alive) {
@@ -684,7 +718,7 @@
       if (t.invuln > 0) t.invuln = Math.max(0, t.invuln - dt);
       if (t.cd > 0) t.cd = Math.max(0, t.cd - dt);
 
-      const inp = inputs[t.id];
+      const inp = inputs[t.id] || { dir: -1, fire: false };
       if (inp.dir !== -1) {
         t.dir = inp.dir;
         const nx = t.x + DX[t.dir] * SPEED * dt;
@@ -742,7 +776,7 @@
           if (t.invuln <= 0) {
             t.alive = false;
             t.respawn = 1.6;
-            score[b.owner]++;
+            score[b.owner === 0 ? 0 : 1]++;
             updateHud();
             spawnParticles(t.x + TANK_SIZE / 2, t.y + TANK_SIZE / 2, '#f6ad55', 22);
             sfxBoom();
@@ -1054,7 +1088,22 @@
   document.getElementById('join-input').addEventListener('input', (e) => {
     e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
   });
-  document.getElementById('btn-bot').addEventListener('click', () => startGame('bot', 'vs Бот'));
+  document.getElementById('btn-bot').addEventListener('click', () => startGame('bot', 'vs ' + document.getElementById('bot-count').value + ' бот(ов)'));
+  document.getElementById('exit-btn').addEventListener('click', () => {
+    if (!gameStarted) return;
+    if (!window.confirm('Выйти из текущей игры и вернуться в меню?')) return;
+    gameStarted = false;
+    mode = 'none';
+    resetJoystick();
+    touchFire = false;
+    if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+    if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+    document.getElementById('exit-btn').classList.remove('visible');
+    document.getElementById('code-display').style.display = 'none';
+    setStatus('Ты вышел из игры. Можно начать новую.', 'ok');
+    lobbyEl.classList.remove('hidden');
+    roomBadge.textContent = 'v6 • Офлайн';
+  });
 })();
 </script>
 </body>
