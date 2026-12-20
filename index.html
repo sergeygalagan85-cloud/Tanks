@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Танчики Онлайн v11 (Battle City P2P)</title>
+<title>Танчики Онлайн v12 (Battle City P2P)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
@@ -328,7 +328,7 @@
 
 <div id="hud">
   <div class="score-box"><span class="dot p1"></span> P1: <span id="s1">0</span></div>
-  <div id="room-badge">v11 • Офлайн</div>
+  <div id="room-badge">v12 • Офлайн</div>
   <div class="score-box"><span id="s2">0</span> :P2 <span class="dot p2"></span></div>
   <button id="exit-btn" type="button" title="Выйти из игры">ВЫХОД</button>
   <button id="sound-btn" title="Звук">🔊</button>
@@ -351,7 +351,7 @@
 <div id="lobby">
   <div class="card">
     <h1>Танчики Онлайн</h1>
-    <div class="ver-badge">Версия v11</div>
+    <div class="ver-badge">Версия v12</div>
     <div class="sub">Мультиплеер по сети • Только цифры для входа</div>
 
     <button id="btn-host" type="button" class="btn btn-primary">Создать комнату (Игрок 1)</button>
@@ -446,6 +446,35 @@
     [0,0,0,0,0,0,0,0,0,0,0,0,0],
   ];
 
+  // Brick tiles use 11..25 as 10 + a 4-bit mask (TL, TR, BL, BR).
+  function isBrickTile(value) { return value === 1 || (value >= 11 && value <= 25); }
+  function brickMask(value) { return value === 1 ? 15 : value - 10; }
+  function damageBrick(r, c, b) {
+    const value = map[r][c];
+    if (!isBrickTile(value)) return false;
+    let mask = brickMask(value);
+    const lx = b.x - c * TILE, ly = b.y - r * TILE;
+    const central = Math.abs(lx - TILE / 2) <= 7 || Math.abs(ly - TILE / 2) <= 7;
+    let hitBits;
+    if (central) {
+      // A central hit removes a half; an off-centre hit removes one quarter.
+      if (b.dir === 0 || b.dir === 2) hitBits = lx < TILE / 2 ? 1 | 4 : 2 | 8;
+      else hitBits = ly < TILE / 2 ? 1 | 2 : 4 | 8;
+    } else {
+      hitBits = (ly < TILE / 2 ? (lx < TILE / 2 ? 1 : 2) : (lx < TILE / 2 ? 4 : 8));
+    }
+    const removed = mask & hitBits;
+    if (!removed) {
+      // If the chosen section is already gone, damage the nearest remaining quarter.
+      const candidates = [1, 2, 4, 8].filter(bit => mask & bit);
+      if (candidates.length) mask &= ~candidates[0];
+    } else mask &= ~hitBits;
+    map[r][c] = mask ? 10 + mask : 0;
+    spawnParticles(b.x, b.y, '#d6604d', 7);
+    sfxHitWall();
+    return true;
+  }
+
   // Dirs: 0=up, 1=right, 2=down, 3=left
   const DX = [0, 1, 0, -1];
   const DY = [-1, 0, 1, 0];
@@ -488,13 +517,13 @@
 
   function spawnTank(id) {
     if (id === 0) {
-      return { id: 0, x: 4, y: SIZE - TANK_SIZE - 4, dir: 0, cd: 0, alive: true, respawn: 0, invuln: 2.0, shield: false, power: 0, color: '#f5b942', barrel: '#fff3c4' };
+      return { id: 0, x: 4, y: SIZE - TANK_SIZE - 4, dir: 0, cd: 0, alive: true, respawn: 0, invuln: 2.0, shield: false, piercingTimer: 0, power: 0, color: '#f5b942', barrel: '#fff3c4' };
     }
     const slots = [24, 144, 264, 384];
     const colors = ['#4fd1c5', '#68d391', '#f687b3', '#b794f4'];
     const barrels = ['#c6f6d5', '#c6f6d5', '#fed7e2', '#e9d8fd'];
     const n = Math.min(4, Math.max(1, id));
-    return { id, x: slots[n - 1], y: 4, dir: 2, cd: 0, alive: true, respawn: 0, invuln: 2.0, shield: false, power: 0, color: colors[n - 1], barrel: barrels[n - 1] };
+    return { id, x: slots[n - 1], y: 4, dir: 2, cd: 0, alive: true, respawn: 0, invuln: 2.0, shield: false, piercingTimer: 0, power: 0, color: colors[n - 1], barrel: barrels[n - 1] };
   }
 
   function startGame(selectedMode, codeText) {
@@ -515,7 +544,7 @@
     freezeTimer = 0;
     score = [0, 0];
     updateHud();
-    roomBadge.textContent = 'v11 • ' + codeText;
+    roomBadge.textContent = 'v12 • ' + codeText;
     document.getElementById('exit-btn').classList.add('visible');
     lobbyEl.classList.add('hidden');
     gameStarted = true;
@@ -634,7 +663,7 @@
     for (let r = minR; r <= maxR; r++) {
       for (let c = minC; c <= maxC; c++) {
         const t = map[r][c];
-        if (t === 1 || t === 2 || t === 4) return true;
+        if (isBrickTile(t) || t === 2 || t === 4) return true;
       }
     }
     for (const other of tanks) {
@@ -670,7 +699,7 @@
       bullets.push({ owner: t.id,
         x: cx + DX[t.dir] * 18 + (t.dir % 2 === 0 ? offset : 0),
         y: cy + DY[t.dir] * 18 + (t.dir % 2 === 1 ? offset : 0),
-        dir: t.dir, speed: BULLET_SPEED + (t.power || 0) * 35 });
+        dir: t.dir, speed: BULLET_SPEED + (t.power || 0) * 35, piercing: (t.piercingTimer || 0) > 0, lastTile: '' });
     }
     sfxShoot();
   }
@@ -708,13 +737,14 @@
   }
 
   // ---- Classic Battle City bonuses ----
-  const BONUS_TYPES = ['star', 'helmet', 'grenade', 'clock', 'shield'];
+  const BONUS_TYPES = ['star', 'helmet', 'grenade', 'clock', 'shield', 'piercing'];
   const BONUS_STYLE = {
     star: { color: '#f6e05e', mark: '★' },
     helmet: { color: '#63b3ed', mark: 'H' },
     grenade: { color: '#fc8181', mark: '✹' },
     clock: { color: '#9ae6b4', mark: '◷' },
-    shield: { color: '#63e6ff', mark: '⬡' }
+    shield: { color: '#63e6ff', mark: '⬡' },
+    piercing: { color: '#f6ad55', mark: 'P' }
   };
 
   function spawnBonus() {
@@ -756,6 +786,9 @@
     } else if (bonus.type === 'shield') {
       t.shield = true;
       spawnParticles(bonus.x + 12, bonus.y + 12, '#63e6ff', 22);
+    } else if (bonus.type === 'piercing') {
+      t.piercingTimer = Math.max(t.piercingTimer || 0, 10);
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#f6ad55', 22);
     }
     beep(760, 0.18, 'triangle', 0.1, 1150);
   }
@@ -800,6 +833,7 @@
         continue;
       }
       if (t.invuln > 0) t.invuln = Math.max(0, t.invuln - dt);
+      if (t.piercingTimer > 0) t.piercingTimer = Math.max(0, t.piercingTimer - dt);
       if (t.cd > 0) t.cd = Math.max(0, t.cd - dt);
 
       const inp = freezeTimer > 0 && t.id !== 0 ? { dir: -1, fire: false } : (inputs[t.id] || { dir: -1, fire: false });
@@ -841,13 +875,20 @@
       const r = Math.floor(b.y / TILE);
       if (r >= 0 && r < GRID && c >= 0 && c < GRID) {
         const tile = map[r][c];
-        if (tile === 1) {
+        const tileKey = r + ':' + c;
+        if (isBrickTile(tile) && b.lastTile !== tileKey) {
+          damageBrick(r, c, b);
+          if (!b.piercing) {
+            bullets.splice(i, 1);
+            continue;
+          }
+          b.lastTile = tileKey;
+        } else if (tile === 2 && b.piercing && b.lastTile !== tileKey) {
           map[r][c] = 0;
-          spawnParticles(c * TILE + TILE / 2, r * TILE + TILE / 2, '#d6604d', 10);
+          spawnParticles(b.x, b.y, '#e2e8f0', 12);
           sfxHitWall();
-          bullets.splice(i, 1);
-          continue;
-        } else if (tile === 2) {
+          b.lastTile = tileKey;
+        } else if (tile === 2 && b.lastTile !== tileKey) {
           spawnParticles(b.x, b.y, '#e2e8f0', 6);
           sfxHitWall();
           bullets.splice(i, 1);
@@ -914,15 +955,18 @@
   function drawTile(r, c, type) {
     const x = c * TILE;
     const y = r * TILE;
-    if (type === 1) {
+    if (isBrickTile(type)) {
+      const mask = brickMask(type);
       ctx.fillStyle = '#a43820';
       ctx.fillRect(x, y, TILE, TILE);
       ctx.fillStyle = '#c85a32';
-      ctx.fillRect(x + 2, y + 2, TILE / 2 - 3, TILE / 2 - 4);
-      ctx.fillRect(x + TILE / 2 + 1, y + 2, TILE / 2 - 3, TILE / 2 - 4);
-      ctx.fillRect(x + 2, y + TILE / 2 + 2, TILE - 4, TILE / 2 - 4);
+      if (mask & 1) ctx.fillRect(x + 2, y + 2, TILE / 2 - 3, TILE / 2 - 4);
+      if (mask & 2) ctx.fillRect(x + TILE / 2 + 1, y + 2, TILE / 2 - 3, TILE / 2 - 4);
+      if (mask & 4) ctx.fillRect(x + 2, y + TILE / 2 + 2, TILE / 2 - 3, TILE / 2 - 4);
+      if (mask & 8) ctx.fillRect(x + TILE / 2 + 1, y + TILE / 2 + 2, TILE / 2 - 3, TILE / 2 - 4);
       ctx.fillStyle = '#7b2a18';
-      ctx.fillRect(x, y + TILE / 2 - 1, TILE, 2);
+      if (mask & 3) ctx.fillRect(x, y + TILE / 2 - 1, TILE, 2);
+      if ((mask & 5) === 5 || (mask & 10) === 10) ctx.fillRect(x + TILE / 2 - 1, y, 2, TILE);
     } else if (type === 2) {
       ctx.fillStyle = '#718096';
       ctx.fillRect(x, y, TILE, TILE);
@@ -982,6 +1026,14 @@
       ctx.shadowColor = '#63e6ff';
       ctx.shadowBlur = 9;
       ctx.strokeRect(t.x - 3, t.y - 3, TANK_SIZE + 6, TANK_SIZE + 6);
+      ctx.restore();
+    }
+
+    if ((t.piercingTimer || 0) > 0) {
+      ctx.save();
+      ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f6ad55'; ctx.strokeStyle = '#17202a'; ctx.lineWidth = 3;
+      ctx.strokeText('P', cx, t.y - 19); ctx.fillText('P', cx, t.y - 19);
       ctx.restore();
     }
 
@@ -1246,7 +1298,7 @@
     document.getElementById('code-display').style.display = 'none';
     setStatus('Ты вышел из игры. Можно начать новую.', 'ok');
     lobbyEl.classList.remove('hidden');
-    roomBadge.textContent = 'v11 • Офлайн';
+    roomBadge.textContent = 'v12 • Офлайн';
   });
 })();
 </script>
