@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Танчики Онлайн v9 (Battle City P2P)</title>
+<title>Танчики Онлайн v10 (Battle City P2P)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
@@ -328,7 +328,7 @@
 
 <div id="hud">
   <div class="score-box"><span class="dot p1"></span> P1: <span id="s1">0</span></div>
-  <div id="room-badge">v9 • Офлайн</div>
+  <div id="room-badge">v10 • Офлайн</div>
   <div class="score-box"><span id="s2">0</span> :P2 <span class="dot p2"></span></div>
   <button id="exit-btn" type="button" title="Выйти из игры">ВЫХОД</button>
   <button id="sound-btn" title="Звук">🔊</button>
@@ -351,7 +351,7 @@
 <div id="lobby">
   <div class="card">
     <h1>Танчики Онлайн</h1>
-    <div class="ver-badge">Версия v9</div>
+    <div class="ver-badge">Версия v10</div>
     <div class="sub">Мультиплеер по сети • Только цифры для входа</div>
 
     <button id="btn-host" type="button" class="btn btn-primary">Создать комнату (Игрок 1)</button>
@@ -424,7 +424,7 @@
   const TILE = 40; // 13 * 40 = 520
   const SIZE = GRID * TILE;
   const TANK_SIZE = 32;
-  const SPEED = 140; // px/sec
+  const SPEED = 110; // Base tank speed; stars increase it by 10 px/sec each
   const BULLET_SPEED = 320;
   const FIRE_COOLDOWN = 0.75;
   const PREFIX = 'tank-bc-ru-';
@@ -515,7 +515,7 @@
     freezeTimer = 0;
     score = [0, 0];
     updateHud();
-    roomBadge.textContent = 'v9 • ' + codeText;
+    roomBadge.textContent = 'v10 • ' + codeText;
     document.getElementById('exit-btn').classList.add('visible');
     lobbyEl.classList.add('hidden');
     gameStarted = true;
@@ -804,8 +804,9 @@
       const inp = freezeTimer > 0 && t.id !== 0 ? { dir: -1, fire: false } : (inputs[t.id] || { dir: -1, fire: false });
       if (inp.dir !== -1) {
         t.dir = inp.dir;
-        const nx = t.x + DX[t.dir] * SPEED * dt;
-        const ny = t.y + DY[t.dir] * SPEED * dt;
+        const tankSpeed = SPEED + Math.min(3, t.power || 0) * 10;
+        const nx = t.x + DX[t.dir] * tankSpeed * dt;
+        const ny = t.y + DY[t.dir] * tankSpeed * dt;
         if (!tankBlocked(nx, ny, t.id)) {
           t.x = nx;
           t.y = ny;
@@ -1243,7 +1244,7 @@
     document.getElementById('code-display').style.display = 'none';
     setStatus('Ты вышел из игры. Можно начать новую.', 'ok');
     lobbyEl.classList.remove('hidden');
-    roomBadge.textContent = 'v9 • Офлайн';
+    roomBadge.textContent = 'v10 • Офлайн';
   });
 })();
 </script>
