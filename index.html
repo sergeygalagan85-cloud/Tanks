@@ -596,7 +596,15 @@
       return ax - bx;
     });
     const preferred = candidates.length ? candidates[(Math.max(0, id) * 3) % candidates.length] : null;
-    const fallback = preferred || { x: isBot ? 4 : SIZE - TANK_SIZE - 4, y: isBot ? 4 : SIZE - TANK_SIZE - 4 };
+    // Last-resort safe spawn scan keeps a tank visible even on unusually crowded maps.
+    let fallback = preferred;
+    if (!fallback) {
+      for (let r = 0; r < GRID && !fallback; r++) for (let c = 0; c < GRID && !fallback; c++) {
+        const x = c * TILE + 4, y = r * TILE + 4;
+        if (!tankBlocked(x, y, id)) fallback = { x, y };
+      }
+    }
+    fallback = fallback || { x: isBot ? 4 : SIZE - TANK_SIZE - 4, y: isBot ? 4 : SIZE - TANK_SIZE - 4 };
     return { id, x: fallback.x, y: fallback.y, dir: isBot ? 2 : 0, cd: 0, alive: true, respawn: 0, invuln: 3.0, shield: false, piercingTimer: 0, power: 0, color: palette.color, barrel: palette.barrel, isBot };
   }
 
@@ -623,7 +631,7 @@
     explosions = [];
     score = [0, 0];
     updateHud();
-    roomBadge.textContent = 'v15 • ' + (teamMode ? 'Команда против ботов' : codeText);
+    roomBadge.textContent = 'v17 • ' + (teamMode ? 'Команда против ботов' : codeText);
     document.getElementById('exit-btn').classList.add('visible');
     lobbyEl.classList.add('hidden');
     gameStarted = true;
@@ -922,10 +930,13 @@
     updateRegeneratingWalls(dt);
     inputs[0] = getLocalInput();
     if (mode === 'bot') {
-      for (let id = 1; id < tanks.length; id++) inputs[id] = getBotInput(id, dt);
+      // Drive every tank explicitly marked as a bot; do not assume IDs match array indexes.
+      for (const bot of tanks) if (bot.isBot) inputs[bot.id] = getBotInput(bot.id, dt);
     } else {
       for (const id of [1, 2]) inputs[id] = remoteInputs[id] || { dir: -1, fire: false };
-      if (mode === 'host' && teamMode) for (let id = 3; id < tanks.length; id++) inputs[id] = getBotInput(id, dt);
+      if (mode === 'host' && teamMode) {
+        for (const bot of tanks) if (bot.isBot) inputs[bot.id] = getBotInput(bot.id, dt);
+      }
     }
 
     for (const t of tanks) {
