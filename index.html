@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Танчики Онлайн v7 (Battle City P2P)</title>
+<title>Танчики Онлайн v9 (Battle City P2P)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
@@ -328,7 +328,7 @@
 
 <div id="hud">
   <div class="score-box"><span class="dot p1"></span> P1: <span id="s1">0</span></div>
-  <div id="room-badge">v7 • Офлайн</div>
+  <div id="room-badge">v9 • Офлайн</div>
   <div class="score-box"><span id="s2">0</span> :P2 <span class="dot p2"></span></div>
   <button id="exit-btn" type="button" title="Выйти из игры">ВЫХОД</button>
   <button id="sound-btn" title="Звук">🔊</button>
@@ -351,7 +351,7 @@
 <div id="lobby">
   <div class="card">
     <h1>Танчики Онлайн</h1>
-    <div class="ver-badge">Версия v7</div>
+    <div class="ver-badge">Версия v9</div>
     <div class="sub">Мультиплеер по сети • Только цифры для входа</div>
 
     <button id="btn-host" type="button" class="btn btn-primary">Создать комнату (Игрок 1)</button>
@@ -488,13 +488,13 @@
 
   function spawnTank(id) {
     if (id === 0) {
-      return { id: 0, x: 4, y: SIZE - TANK_SIZE - 4, dir: 0, cd: 0, alive: true, respawn: 0, invuln: 2.0, power: 0, color: '#f5b942', barrel: '#fff3c4' };
+      return { id: 0, x: 4, y: SIZE - TANK_SIZE - 4, dir: 0, cd: 0, alive: true, respawn: 0, invuln: 2.0, shield: false, power: 0, color: '#f5b942', barrel: '#fff3c4' };
     }
     const slots = [24, 144, 264, 384];
     const colors = ['#4fd1c5', '#68d391', '#f687b3', '#b794f4'];
     const barrels = ['#c6f6d5', '#c6f6d5', '#fed7e2', '#e9d8fd'];
     const n = Math.min(4, Math.max(1, id));
-    return { id, x: slots[n - 1], y: 4, dir: 2, cd: 0, alive: true, respawn: 0, invuln: 2.0, power: 0, color: colors[n - 1], barrel: barrels[n - 1] };
+    return { id, x: slots[n - 1], y: 4, dir: 2, cd: 0, alive: true, respawn: 0, invuln: 2.0, shield: false, power: 0, color: colors[n - 1], barrel: barrels[n - 1] };
   }
 
   function startGame(selectedMode, codeText) {
@@ -515,7 +515,7 @@
     freezeTimer = 0;
     score = [0, 0];
     updateHud();
-    roomBadge.textContent = 'v7 • ' + codeText;
+    roomBadge.textContent = 'v9 • ' + codeText;
     document.getElementById('exit-btn').classList.add('visible');
     lobbyEl.classList.add('hidden');
     gameStarted = true;
@@ -708,12 +708,13 @@
   }
 
   // ---- Classic Battle City bonuses ----
-  const BONUS_TYPES = ['star', 'helmet', 'grenade', 'clock'];
+  const BONUS_TYPES = ['star', 'helmet', 'grenade', 'clock', 'shield'];
   const BONUS_STYLE = {
     star: { color: '#f6e05e', mark: '★' },
     helmet: { color: '#63b3ed', mark: 'H' },
     grenade: { color: '#fc8181', mark: '✹' },
-    clock: { color: '#9ae6b4', mark: '◷' }
+    clock: { color: '#9ae6b4', mark: '◷' },
+    shield: { color: '#63e6ff', mark: '⬡' }
   };
 
   function spawnBonus() {
@@ -751,6 +752,9 @@
     } else if (bonus.type === 'clock') {
       freezeTimer = 7;
       spawnParticles(bonus.x + 12, bonus.y + 12, '#9ae6b4', 18);
+    } else if (bonus.type === 'shield') {
+      t.shield = true;
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#63e6ff', 22);
     }
     beep(760, 0.18, 'triangle', 0.1, 1150);
   }
@@ -853,7 +857,11 @@
       let removed = false;
       for (const t of tanks) {
         if (t.alive && t.id !== b.owner && rectHit(b.x - 4, b.y - 4, 8, 8, t.x, t.y, TANK_SIZE, TANK_SIZE)) {
-          if (t.invuln <= 0) {
+          if (t.shield) {
+            t.shield = false;
+            spawnParticles(t.x + TANK_SIZE / 2, t.y + TANK_SIZE / 2, '#63e6ff', 18);
+            beep(520, 0.16, 'triangle', 0.1, 180);
+          } else if (t.invuln <= 0) {
             t.alive = false;
             t.respawn = 1.6;
             score[b.owner === 0 ? 0 : 1]++;
@@ -961,6 +969,18 @@
     ctx.fillRect(-2.5, -18, 5, 14);
     ctx.restore();
     ctx.globalAlpha = 1;
+
+    // One-hit shield: a bright outline around the whole tank model.
+    if (t.shield) {
+      ctx.save();
+      ctx.globalAlpha = 0.85 + Math.sin(performance.now() / 90) * 0.15;
+      ctx.strokeStyle = '#63e6ff';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = '#63e6ff';
+      ctx.shadowBlur = 9;
+      ctx.strokeRect(t.x - 3, t.y - 3, TANK_SIZE + 6, TANK_SIZE + 6);
+      ctx.restore();
+    }
 
     // Visible upgrade level: gold stars above the tank.
     const level = Math.min(3, t.power || 0);
@@ -1223,7 +1243,7 @@
     document.getElementById('code-display').style.display = 'none';
     setStatus('Ты вышел из игры. Можно начать новую.', 'ok');
     lobbyEl.classList.remove('hidden');
-    roomBadge.textContent = 'v7 • Офлайн';
+    roomBadge.textContent = 'v9 • Офлайн';
   });
 })();
 </script>
