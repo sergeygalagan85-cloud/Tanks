@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Танчики Онлайн v6 (Battle City P2P)</title>
+<title>Танчики Онлайн v7 (Battle City P2P)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
@@ -328,7 +328,7 @@
 
 <div id="hud">
   <div class="score-box"><span class="dot p1"></span> P1: <span id="s1">0</span></div>
-  <div id="room-badge">v6 • Офлайн</div>
+  <div id="room-badge">v7 • Офлайн</div>
   <div class="score-box"><span id="s2">0</span> :P2 <span class="dot p2"></span></div>
   <button id="exit-btn" type="button" title="Выйти из игры">ВЫХОД</button>
   <button id="sound-btn" title="Звук">🔊</button>
@@ -351,7 +351,7 @@
 <div id="lobby">
   <div class="card">
     <h1>Танчики Онлайн</h1>
-    <div class="ver-badge">Версия v6</div>
+    <div class="ver-badge">Версия v7</div>
     <div class="sub">Мультиплеер по сети • Только цифры для входа</div>
 
     <button id="btn-host" type="button" class="btn btn-primary">Создать комнату (Игрок 1)</button>
@@ -465,6 +465,9 @@
   let tanks = [];
   let bullets = [];
   let particles = [];
+  let bonuses = [];
+  let bonusSpawnTimer = 6;
+  let freezeTimer = 0;
   let score = [0, 0];
   let peer = null;
   let conn = null;
@@ -485,13 +488,13 @@
 
   function spawnTank(id) {
     if (id === 0) {
-      return { id: 0, x: 4, y: SIZE - TANK_SIZE - 4, dir: 0, cd: 0, alive: true, respawn: 0, invuln: 2.0, color: '#f5b942', barrel: '#fff3c4' };
+      return { id: 0, x: 4, y: SIZE - TANK_SIZE - 4, dir: 0, cd: 0, alive: true, respawn: 0, invuln: 2.0, power: 0, color: '#f5b942', barrel: '#fff3c4' };
     }
     const slots = [24, 144, 264, 384];
     const colors = ['#4fd1c5', '#68d391', '#f687b3', '#b794f4'];
     const barrels = ['#c6f6d5', '#c6f6d5', '#fed7e2', '#e9d8fd'];
     const n = Math.min(4, Math.max(1, id));
-    return { id, x: slots[n - 1], y: 4, dir: 2, cd: 0, alive: true, respawn: 0, invuln: 2.0, color: colors[n - 1], barrel: barrels[n - 1] };
+    return { id, x: slots[n - 1], y: 4, dir: 2, cd: 0, alive: true, respawn: 0, invuln: 2.0, power: 0, color: colors[n - 1], barrel: barrels[n - 1] };
   }
 
   function startGame(selectedMode, codeText) {
@@ -507,9 +510,12 @@
     Object.keys(botBrains).forEach(k => delete botBrains[k]);
     bullets = [];
     particles = [];
+    bonuses = [];
+    bonusSpawnTimer = 5;
+    freezeTimer = 0;
     score = [0, 0];
     updateHud();
-    roomBadge.textContent = 'v6 • ' + codeText;
+    roomBadge.textContent = 'v7 • ' + codeText;
     document.getElementById('exit-btn').classList.add('visible');
     lobbyEl.classList.add('hidden');
     gameStarted = true;
@@ -656,15 +662,16 @@
 
   function fireTank(t) {
     if (!t.alive || t.cd > 0) return;
-    t.cd = FIRE_COOLDOWN;
+    t.cd = Math.max(0.16, FIRE_COOLDOWN - (t.power || 0) * 0.08);
     const cx = t.x + TANK_SIZE / 2;
     const cy = t.y + TANK_SIZE / 2;
-    bullets.push({
-      owner: t.id,
-      x: cx + DX[t.dir] * 18,
-      y: cy + DY[t.dir] * 18,
-      dir: t.dir
-    });
+    const offsets = (t.power || 0) >= 3 ? [-7, 7] : [0];
+    for (const offset of offsets) {
+      bullets.push({ owner: t.id,
+        x: cx + DX[t.dir] * 18 + (t.dir % 2 === 0 ? offset : 0),
+        y: cy + DY[t.dir] * 18 + (t.dir % 2 === 1 ? offset : 0),
+        dir: t.dir, speed: BULLET_SPEED + (t.power || 0) * 35 });
+    }
     sfxShoot();
   }
 
@@ -676,6 +683,7 @@
     const brain = botBrains[id] || (botBrains[id] = { dir: 2, timer: Math.random() * 0.5 });
     brain.timer -= dt;
     let fire = false;
+    if (freezeTimer > 0) return { dir: -1, fire: false };
     if (p && p.alive) {
       const sameCol = Math.abs(b.x - p.x) < 30;
       const sameRow = Math.abs(b.y - p.y) < 30;
@@ -699,9 +707,78 @@
     return { dir: brain.dir, fire };
   }
 
+  // ---- Classic Battle City bonuses ----
+  const BONUS_TYPES = ['star', 'helmet', 'grenade', 'clock'];
+  const BONUS_STYLE = {
+    star: { color: '#f6e05e', mark: '★' },
+    helmet: { color: '#63b3ed', mark: 'H' },
+    grenade: { color: '#fc8181', mark: '✹' },
+    clock: { color: '#9ae6b4', mark: '◷' }
+  };
+
+  function spawnBonus() {
+    if (bonuses.length) return;
+    const candidates = [];
+    for (let r = 1; r < GRID - 1; r++) for (let c = 1; c < GRID - 1; c++) {
+      if (map[r][c] !== 0 && map[r][c] !== 3) continue;
+      const x = c * TILE + 8, y = r * TILE + 8;
+      if (tanks.some(t => t.alive && rectHit(x, y, 24, 24, t.x, t.y, TANK_SIZE, TANK_SIZE))) continue;
+      candidates.push({ x, y });
+    }
+    if (!candidates.length) return;
+    const pos = candidates[Math.floor(Math.random() * candidates.length)];
+    bonuses.push({ ...pos, type: BONUS_TYPES[Math.floor(Math.random() * BONUS_TYPES.length)], life: 12 });
+  }
+
+  function collectBonus(t, bonus) {
+    if (bonus.type === 'star') {
+      t.power = Math.min(3, (t.power || 0) + 1);
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#f6e05e', 18);
+    } else if (bonus.type === 'helmet') {
+      t.invuln = Math.max(t.invuln || 0, 8);
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#63b3ed', 18);
+    } else if (bonus.type === 'grenade') {
+      for (const enemy of tanks) {
+        if (enemy.id !== t.id && enemy.alive) {
+          enemy.alive = false;
+          enemy.respawn = 1.6;
+          score[t.id === 0 ? 0 : 1]++;
+          spawnParticles(enemy.x + TANK_SIZE / 2, enemy.y + TANK_SIZE / 2, '#fc8181', 22);
+        }
+      }
+      updateHud();
+      sfxBoom();
+    } else if (bonus.type === 'clock') {
+      freezeTimer = 7;
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#9ae6b4', 18);
+    }
+    beep(760, 0.18, 'triangle', 0.1, 1150);
+  }
+
+  function updateBonuses(dt) {
+    bonusSpawnTimer -= dt;
+    if (bonusSpawnTimer <= 0) {
+      spawnBonus();
+      bonusSpawnTimer = 9 + Math.random() * 7;
+    }
+    for (let i = bonuses.length - 1; i >= 0; i--) {
+      const bonus = bonuses[i];
+      bonus.life -= dt;
+      if (bonus.life <= 0) { bonuses.splice(i, 1); continue; }
+      for (const t of tanks) {
+        if (t.alive && rectHit(bonus.x, bonus.y, 24, 24, t.x, t.y, TANK_SIZE, TANK_SIZE)) {
+          collectBonus(t, bonus);
+          bonuses.splice(i, 1);
+          break;
+        }
+      }
+    }
+  }
+
   // ---- Simulation Step (Authoritative on Host / Bot) ----
   function stepSim(dt) {
     const inputs = {};
+    if (freezeTimer > 0) freezeTimer = Math.max(0, freezeTimer - dt);
     inputs[0] = getLocalInput();
     if (mode === 'bot') {
       for (let id = 1; id < tanks.length; id++) inputs[id] = getBotInput(id, dt);
@@ -711,14 +788,16 @@
       if (!t.alive) {
         t.respawn -= dt;
         if (t.respawn <= 0) {
+          const savedPower = t.power || 0;
           Object.assign(t, spawnTank(t.id));
+          t.power = savedPower;
         }
         continue;
       }
       if (t.invuln > 0) t.invuln = Math.max(0, t.invuln - dt);
       if (t.cd > 0) t.cd = Math.max(0, t.cd - dt);
 
-      const inp = inputs[t.id] || { dir: -1, fire: false };
+      const inp = freezeTimer > 0 && t.id !== 0 ? { dir: -1, fire: false } : (inputs[t.id] || { dir: -1, fire: false });
       if (inp.dir !== -1) {
         t.dir = inp.dir;
         const nx = t.x + DX[t.dir] * SPEED * dt;
@@ -742,8 +821,9 @@
     // Bullets
     for (let i = bullets.length - 1; i >= 0; i--) {
       const b = bullets[i];
-      b.x += DX[b.dir] * BULLET_SPEED * dt;
-      b.y += DY[b.dir] * BULLET_SPEED * dt;
+      const bulletSpeed = b.speed || BULLET_SPEED;
+      b.x += DX[b.dir] * bulletSpeed * dt;
+      b.y += DY[b.dir] * bulletSpeed * dt;
 
       if (b.x < 0 || b.y < 0 || b.x > SIZE || b.y > SIZE) {
         spawnParticles(b.x, b.y, '#cbd5e0', 5);
@@ -790,6 +870,8 @@
       }
       if (removed) continue;
     }
+
+    updateBonuses(dt);
 
     // Bullet vs Bullet (safe removal)
     const toRemove = new Set();
@@ -892,6 +974,27 @@
       }
     }
 
+    // Bonus items
+    for (const bonus of bonuses) {
+      const style = BONUS_STYLE[bonus.type];
+      const pulse = 0.88 + Math.sin(performance.now() / 120) * 0.12;
+      ctx.save();
+      ctx.globalAlpha = bonus.life < 3 && Math.floor(performance.now() / 150) % 2 === 0 ? 0.35 : 1;
+      ctx.translate(bonus.x + 12, bonus.y + 12);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = style.color;
+      ctx.fillRect(-11, -11, 22, 22);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-11, -11, 22, 22);
+      ctx.fillStyle = '#17202a';
+      ctx.font = 'bold 17px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(style.mark, 0, 1);
+      ctx.restore();
+    }
+
     // Tanks
     tanks.forEach(drawTank);
 
@@ -936,7 +1039,7 @@
           netTimer += dt;
           if (netTimer >= 0.033) { // ~30 Hz sync
             netTimer = 0;
-            conn.send({ t: 'state', map, tanks, bullets, score });
+            conn.send({ t: 'state', map, tanks, bullets, bonuses, freezeTimer, score });
           }
         }
       } else if (mode === 'client' && conn && conn.open) {
@@ -1060,6 +1163,8 @@
             map = data.map;
             tanks = data.tanks;
             bullets = data.bullets;
+            if (Array.isArray(data.bonuses)) bonuses = data.bonuses;
+            if (Number.isFinite(data.freezeTimer)) freezeTimer = data.freezeTimer;
           }
           if (score[0] !== data.score[0] || score[1] !== data.score[1]) sfxBoom();
           score = data.score;
@@ -1102,7 +1207,7 @@
     document.getElementById('code-display').style.display = 'none';
     setStatus('Ты вышел из игры. Можно начать новую.', 'ok');
     lobbyEl.classList.remove('hidden');
-    roomBadge.textContent = 'v6 • Офлайн';
+    roomBadge.textContent = 'v7 • Офлайн';
   });
 })();
 </script>
