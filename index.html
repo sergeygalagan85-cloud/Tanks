@@ -329,9 +329,9 @@
 <body>
 
 <div id="hud">
-  <div class="score-box"><span class="dot p1"></span> P1: <span id="s1">0</span></div>
+  <div class="score-box"><span class="dot p1"></span> <span id="s1-label">P1</span>: <span id="s1">0</span></div>
   <div id="room-badge">v14 • Офлайн</div>
-  <div class="score-box"><span id="s2">0</span> :P2 <span class="dot p2"></span></div>
+  <div class="score-box"><span id="s2">0</span> :<span id="s2-label">P2</span> <span class="dot p2"></span></div>
   <button id="exit-btn" type="button" title="Выйти из игры">ВЫХОД</button>
   <button id="sound-btn" title="Звук">🔊</button>
 </div>
@@ -646,6 +646,7 @@
 
   function updateHud() {
     s1El.textContent=score[0]; s2El.textContent=score[1];
+    const teamLabels=(mode==='bot'||teamMode); document.getElementById('s1-label').textContent=teamLabels?'ИГРОКИ':'P1'; document.getElementById('s2-label').textContent=teamLabels?'БОТЫ':'P2';
   }
   function announce(message){gameAlert.textContent=message;gameAlert.classList.add('visible');alertTimer=2.4;}
   function registerKill(ownerId,victim){
@@ -1171,7 +1172,7 @@
     ctx.restore();
     ctx.globalAlpha = 1;
     ctx.save(); ctx.font = 'bold 10px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
-    const tag=t.boss?'BOSS':(t.isBot?'BOT '+(t.id-(mode==='host'?2:0)):'P'+(t.id+1)); ctx.strokeText(tag, cx, t.y + TANK_SIZE + 9); ctx.fillText(tag, cx, t.y + TANK_SIZE + 9); ctx.restore();
+    const tag=t.boss?'BOSS':(t.isBot?'BOT '+(t.id-(teamMode?2:0)):'P'+(t.id+1)); ctx.strokeText(tag, cx, t.y + TANK_SIZE + 9); ctx.fillText(tag, cx, t.y + TANK_SIZE + 9); ctx.restore();
 
     // One-hit shield: a bright outline around the whole tank model.
     if (t.shield) {
