@@ -425,7 +425,7 @@
   const SIZE = GRID * TILE;
   const TANK_SIZE = 32;
   const SPEED = 110; // Base tank speed; stars increase it by 10 px/sec each
-  const BULLET_SPEED = 320;
+  const BULLET_SPEED = 250; // Base bullet speed; stars increase it
   const FIRE_COOLDOWN = 0.75;
   const PREFIX = 'tank-bc-ru-';
 
@@ -742,6 +742,7 @@
       for (const enemy of tanks) {
         if (enemy.id !== t.id && enemy.alive) {
           enemy.alive = false;
+          enemy.power = Math.max(0, (enemy.power || 0) - 1);
           enemy.respawn = 1.6;
           score[t.id === 0 ? 0 : 1]++;
           spawnParticles(enemy.x + TANK_SIZE / 2, enemy.y + TANK_SIZE / 2, '#fc8181', 22);
@@ -792,9 +793,9 @@
       if (!t.alive) {
         t.respawn -= dt;
         if (t.respawn <= 0) {
-          const savedPower = t.power || 0;
+          const remainingPower = t.power || 0;
           Object.assign(t, spawnTank(t.id));
-          t.power = savedPower;
+          t.power = remainingPower;
         }
         continue;
       }
@@ -864,6 +865,7 @@
             beep(520, 0.16, 'triangle', 0.1, 180);
           } else if (t.invuln <= 0) {
             t.alive = false;
+            t.power = Math.max(0, (t.power || 0) - 1);
             t.respawn = 1.6;
             score[b.owner === 0 ? 0 : 1]++;
             updateHud();
