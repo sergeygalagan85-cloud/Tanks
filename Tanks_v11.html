@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Танчики Онлайн v10 (Battle City P2P)</title>
+<title>Танчики Онлайн v11 (Battle City P2P)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
@@ -328,7 +328,7 @@
 
 <div id="hud">
   <div class="score-box"><span class="dot p1"></span> P1: <span id="s1">0</span></div>
-  <div id="room-badge">v10 • Офлайн</div>
+  <div id="room-badge">v11 • Офлайн</div>
   <div class="score-box"><span id="s2">0</span> :P2 <span class="dot p2"></span></div>
   <button id="exit-btn" type="button" title="Выйти из игры">ВЫХОД</button>
   <button id="sound-btn" title="Звук">🔊</button>
@@ -351,7 +351,7 @@
 <div id="lobby">
   <div class="card">
     <h1>Танчики Онлайн</h1>
-    <div class="ver-badge">Версия v10</div>
+    <div class="ver-badge">Версия v11</div>
     <div class="sub">Мультиплеер по сети • Только цифры для входа</div>
 
     <button id="btn-host" type="button" class="btn btn-primary">Создать комнату (Игрок 1)</button>
@@ -515,7 +515,7 @@
     freezeTimer = 0;
     score = [0, 0];
     updateHud();
-    roomBadge.textContent = 'v10 • ' + codeText;
+    roomBadge.textContent = 'v11 • ' + codeText;
     document.getElementById('exit-btn').classList.add('visible');
     lobbyEl.classList.add('hidden');
     gameStarted = true;
@@ -1246,7 +1246,7 @@
     document.getElementById('code-display').style.display = 'none';
     setStatus('Ты вышел из игры. Можно начать новую.', 'ok');
     lobbyEl.classList.remove('hidden');
-    roomBadge.textContent = 'v10 • Офлайн';
+    roomBadge.textContent = 'v11 • Офлайн';
   });
 })();
 </script>
