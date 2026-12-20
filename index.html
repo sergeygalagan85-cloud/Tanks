@@ -431,7 +431,7 @@
   const TILE = 40; // 13 * 40 = 520
   const SIZE = GRID * TILE;
   const TANK_SIZE = 32;
-  const SPEED = 78; // Lower starting speed; stars add 10 px/sec each
+  const SPEED = 78; // Lower starting speed; each of up to five stars adds 12 px/sec
   const BULLET_SPEED = 250; // Base bullet speed; stars increase it
   const FIRE_COOLDOWN = 1.15;
   const PREFIX = 'tank-bc-ru-';
@@ -770,7 +770,7 @@
 
   function fireTank(t) {
     if (!t.alive || t.cd > 0) return;
-    t.cd = Math.max(0.62, FIRE_COOLDOWN - (t.power || 0) * 0.16);
+    t.cd = Math.max(0.60, FIRE_COOLDOWN - (t.power || 0) * 0.11);
     const cx = t.x + TANK_SIZE / 2;
     const cy = t.y + TANK_SIZE / 2;
     const offsets = (t.power || 0) >= 3 ? [-7, 7] : [0];
@@ -857,7 +857,7 @@
 
   function collectBonus(t, bonus) {
     if (bonus.type === 'star') {
-      t.power = Math.min(3, (t.power || 0) + 1);
+      t.power = Math.min(5, (t.power || 0) + 1);
       spawnParticles(bonus.x + 12, bonus.y + 12, '#f6e05e', 18);
     } else if (bonus.type === 'helmet') {
       t.invuln = Math.max(t.invuln || 0, 8);
@@ -945,7 +945,7 @@
       const inp = freezeTimer > 0 && teamOf(t.id) === freezeTeam ? { dir: -1, fire: false } : (inputs[t.id] || { dir: -1, fire: false });
       if (inp.dir !== -1) {
         t.dir = inp.dir;
-        const tankSpeed = SPEED + Math.min(3, t.power || 0) * 12;
+        const tankSpeed = SPEED + Math.min(5, t.power || 0) * 12;
         const nx = t.x + DX[t.dir] * tankSpeed * dt;
         const ny = t.y + DY[t.dir] * tankSpeed * dt;
         if (!tankBlocked(nx, ny, t.id)) {
@@ -1152,7 +1152,7 @@
     }
 
     // Visible upgrade level: gold stars above the tank.
-    const level = Math.min(3, t.power || 0);
+    const level = Math.min(5, t.power || 0);
     if (level > 0) {
       ctx.save();
       ctx.font = 'bold 12px Arial';
