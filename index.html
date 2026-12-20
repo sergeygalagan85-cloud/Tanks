@@ -805,12 +805,13 @@
   };
 
   function spawnBonus() {
-    if (bonuses.length) return;
+    if (bonuses.length >= 2) return;
     const candidates = [];
     for (let r = 1; r < GRID - 1; r++) for (let c = 1; c < GRID - 1; c++) {
       if (map[r][c] !== 0 && map[r][c] !== 3) continue;
       const x = c * TILE + 8, y = r * TILE + 8;
       if (tanks.some(t => t.alive && rectHit(x, y, 24, 24, t.x, t.y, TANK_SIZE, TANK_SIZE))) continue;
+      if (bonuses.some(b => rectHit(x, y, 24, 24, b.x, b.y, 24, 24))) continue;
       candidates.push({ x, y });
     }
     if (!candidates.length) return;
