@@ -821,7 +821,7 @@
           enemy.alive = false;
           enemy.power = Math.max(0, (enemy.power || 0) - 1);
           enemy.respawn = 1.6;
-          score[t.id === 0 ? 0 : 1]++;
+          score[teamOf(t.id)]++;
           createExplosion(enemy.x + TANK_SIZE / 2, enemy.y + TANK_SIZE / 2);
           spawnParticles(enemy.x + TANK_SIZE / 2, enemy.y + TANK_SIZE / 2, '#fc8181', 22);
         }
