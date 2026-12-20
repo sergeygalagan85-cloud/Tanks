@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Танчики Онлайн v17 (Battle City P2P)</title>
+<title>Танчики Онлайн v18 (Battle City P2P)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
@@ -83,6 +83,8 @@
     position: relative;
     overflow: hidden;
   }
+  #game-alert { position:absolute; top:12px; left:50%; transform:translateX(-50%); z-index:5; max-width:90%; padding:7px 12px; border:1px solid #f5b942; border-radius:10px; background:rgba(17,20,24,.88); color:#fff3c4; font-size:12px; font-weight:900; text-align:center; pointer-events:none; opacity:0; transition:opacity .15s; }
+  #game-alert.visible { opacity:1; }
   canvas {
     background: #000;
     border: 3px solid #4a5568;
@@ -335,6 +337,7 @@
 </div>
 
 <div id="game-wrap">
+  <div id="game-alert" aria-live="polite"></div>
   <canvas id="canvas" width="520" height="520"></canvas>
 </div>
 
@@ -351,7 +354,7 @@
 <div id="lobby">
   <div class="card">
     <h1>Танчики Онлайн</h1>
-    <div class="ver-badge">Версия v17</div>
+    <div class="ver-badge">Версия v18 • Classic Battle</div>
     <div class="sub">Мультиплеер по сети • До 3 игроков • Только цифры для входа</div>
 
     <label for="network-bot-count" style="display:block;text-align:left;font-size:13px;color:#cbd5e0;margin:10px 0 6px;">Ботов в сетевой игре (до 3 игроков + боты; 0 = игроки против игроков)</label>
@@ -511,6 +514,9 @@
   let wallTargetCount = 0;
   let explosions = [];
   let score = [0, 0];
+  let teamStreak=[0,0], bossTimer=38, bossSerial=0, worldEvent=null, worldEventTimer=22;
+  let baseProgress=[0,0], baseCooldown=[0,0], alertTimer=0;
+  const gameAlert=document.getElementById('game-alert');
   let peer = null;
   let conn = null;
   const remoteConnections = {};
@@ -629,9 +635,9 @@
     freezeTimer = 0;
     freezeTeam = 1;
     explosions = [];
-    score = [0, 0];
-    updateHud();
-    roomBadge.textContent = 'v17 • ' + (teamMode ? 'Команда против ботов' : codeText);
+    score=[0,0]; teamStreak=[0,0]; bossTimer=38; bossSerial=0; worldEvent=null; worldEventTimer=22;
+    baseProgress=[0,0]; baseCooldown=[0,0]; alertTimer=0; gameAlert.classList.remove('visible');
+    updateHud(); roomBadge.textContent='v18 • Classic • '+(teamMode?'Команда против ботов':codeText);
     document.getElementById('exit-btn').classList.add('visible');
     lobbyEl.classList.add('hidden');
     gameStarted = true;
@@ -639,8 +645,34 @@
   }
 
   function updateHud() {
-    s1El.textContent = score[0];
-    s2El.textContent = score[1];
+    s1El.textContent=score[0]; s2El.textContent=score[1];
+  }
+  function announce(message){gameAlert.textContent=message;gameAlert.classList.add('visible');alertTimer=2.4;}
+  function registerKill(ownerId,victim){
+    const team=teamOf(ownerId), victimTeam=teamOf(victim.id); teamStreak[team]++; teamStreak[victimTeam]=0;
+    score[team]+=victim.boss?5:1;
+    if(teamStreak[team]===3){score[team]+=2;announce('STREAK x3! +2 КОМАНДНЫХ ОЧКА');}
+    else if(teamStreak[team]===5){score[team]+=4;announce('MEGA STREAK x5! +4 КОМАНДНЫХ ОЧКА');}
+    else if(victim.boss)announce('BOSS УНИЧТОЖЕН! +5 КОМАНДНЫХ ОЧКОВ');
+    else announce(team===0?'КОМАНДА ИГРОКОВ +1':'КОМАНДА БОТОВ +1'); updateHud();
+  }
+  function spawnBoss(){
+    if(!(mode==='bot'||teamMode)||tanks.some(t=>t.boss&&t.alive))return;
+    const boss=spawnTank(90+bossSerial++); boss.boss=true; boss.hp=5; boss.power=2; boss.invuln=0;
+    boss.color='#7f1d1d';boss.barrel='#fca5a5';boss.isBot=true;boss.x=SIZE/2-TANK_SIZE/2;boss.y=8;boss.dir=2;
+    if(tankBlocked(boss.x,boss.y,boss.id)){boss.x=8;boss.y=8;} tanks.push(boss);announce('ВНИМАНИЕ! БОСС — 5 ПОПАДАНИЙ!');sfxBoom();
+  }
+  function updateWorldFeatures(dt){
+    if(alertTimer>0){alertTimer-=dt;if(alertTimer<=0)gameAlert.classList.remove('visible');}
+    if(mode==='bot'||teamMode){bossTimer-=dt;if(bossTimer<=0){spawnBoss();bossTimer=58;}}
+    if(worldEvent){worldEvent.life-=dt;if(worldEvent.life<=0){worldEvent=null;worldEventTimer=18+Math.random()*12;announce('СОБЫТИЕ ЗАВЕРШЕНО');}}
+    else{worldEventTimer-=dt;if(worldEventTimer<=0){const ev=[{id:'speed',name:'УСКОРЕНИЕ ТАНКОВ',life:9},{id:'rapid',name:'БЕШЕНАЯ СТРЕЛЬБА',life:9},{id:'fog',name:'ТУМАН ВОЙНЫ',life:10}];worldEvent={...ev[Math.floor(Math.random()*ev.length)]};announce('СОБЫТИЕ: '+worldEvent.name);beep(460,.3,'triangle',.1,900);}}
+    for(let team=0;team<2;team++){if(baseCooldown[team]>0)baseCooldown[team]=Math.max(0,baseCooldown[team]-dt);
+      const held=tanks.some(t=>t.alive&&!t.boss&&teamOf(t.id)===team&&(team===0?(t.y<58&&t.x>SIZE/2-48&&t.x<SIZE/2+16):(t.y>SIZE-92&&t.x>SIZE/2-48&&t.x<SIZE/2+16)));
+      if(held&&baseCooldown[team]<=0){baseProgress[team]+=dt;if(baseProgress[team]>=3){score[team]+=3;baseProgress[team]=0;baseCooldown[team]=18;updateHud();announce((team===0?'ИГРОКИ':'БОТЫ')+' ЗАХВАТИЛИ БАЗУ! +3');sfxBoom();}}
+      else baseProgress[team]=Math.max(0,baseProgress[team]-dt*1.5);
+    }
+  }
   }
 
   // ---- Virtual Joystick ----
@@ -778,7 +810,7 @@
 
   function fireTank(t) {
     if (!t.alive || t.cd > 0) return;
-    t.cd = Math.max(0.60, FIRE_COOLDOWN - (t.power || 0) * 0.11);
+    t.cd=worldEvent&&worldEvent.id==='rapid'?0.24:Math.max(0.60,FIRE_COOLDOWN-(t.power||0)*0.11);
     const cx = t.x + TANK_SIZE / 2;
     const cy = t.y + TANK_SIZE / 2;
     const offsets = (t.power || 0) >= 3 ? [-7, 7] : [0];
@@ -845,7 +877,8 @@
     grenade: { color: '#fc8181', mark: '✹' },
     clock: { color: '#9ae6b4', mark: '◷' },
     shield: { color: '#63e6ff', mark: '⬡' },
-    piercing: { color: '#f6ad55', mark: 'P' }
+    piercing: { color: '#f6ad55', mark: 'P' },
+    super: { color: '#e879f9', mark: '★+' }
   };
 
   function spawnBonus() {
@@ -860,7 +893,8 @@
     }
     if (!candidates.length) return;
     const pos = candidates[Math.floor(Math.random() * candidates.length)];
-    bonuses.push({ ...pos, type: BONUS_TYPES[Math.floor(Math.random() * BONUS_TYPES.length)], life: 12 });
+    const type=Math.random()<0.075?'super':BONUS_TYPES[Math.floor(Math.random()*BONUS_TYPES.length)];
+    bonuses.push({...pos,type,life:type==='super'?10:12});
   }
 
   function collectBonus(t, bonus) {
@@ -876,7 +910,7 @@
           enemy.alive = false;
           enemy.power = Math.max(0, (enemy.power || 0) - 1);
           enemy.respawn = 1.6;
-          score[teamOf(t.id)]++;
+          registerKill(t.id,enemy); if(enemy.boss)enemy.respawn=999999;
           createExplosion(enemy.x + TANK_SIZE / 2, enemy.y + TANK_SIZE / 2);
           spawnParticles(enemy.x + TANK_SIZE / 2, enemy.y + TANK_SIZE / 2, '#fc8181', 22);
         }
@@ -891,8 +925,10 @@
       t.shield = true;
       spawnParticles(bonus.x + 12, bonus.y + 12, '#63e6ff', 22);
     } else if (bonus.type === 'piercing') {
-      t.piercingTimer = Math.max(t.piercingTimer || 0, 10);
-      spawnParticles(bonus.x + 12, bonus.y + 12, '#f6ad55', 22);
+      t.piercingTimer=Math.max(t.piercingTimer||0,10);spawnParticles(bonus.x+12,bonus.y+12,'#f6ad55',22);
+    } else if(bonus.type==='super'){
+      t.power=Math.min(5,(t.power||0)+2);t.invuln=Math.max(t.invuln||0,5);t.shield=true;t.piercingTimer=Math.max(t.piercingTimer||0,12);
+      score[teamOf(t.id)]++;updateHud();announce('СУПЕРБОНУС! +2 УРОВНЯ, ЩИТ, БРОНЕБОЙНЫЕ');spawnParticles(bonus.x+12,bonus.y+12,'#e879f9',30);
     }
     beep(760, 0.18, 'triangle', 0.1, 1150);
   }
@@ -926,8 +962,8 @@
   // ---- Simulation Step (Authoritative on Host / Bot) ----
   function stepSim(dt) {
     const inputs = {};
-    if (freezeTimer > 0) freezeTimer = Math.max(0, freezeTimer - dt);
-    updateRegeneratingWalls(dt);
+    if(freezeTimer>0)freezeTimer=Math.max(0,freezeTimer-dt);
+    updateRegeneratingWalls(dt);updateWorldFeatures(dt);
     inputs[0] = getLocalInput();
     if (mode === 'bot') {
       // Drive every tank explicitly marked as a bot; do not assume IDs match array indexes.
@@ -943,9 +979,8 @@
       if (!t.alive) {
         t.respawn -= dt;
         if (t.respawn <= 0) {
-          const remainingPower = t.power || 0;
-          Object.assign(t, spawnTank(t.id));
-          t.power = remainingPower;
+          if(t.boss){t.respawn=999999;continue;}
+          const remainingPower=t.power||0;Object.assign(t,spawnTank(t.id));t.power=remainingPower;
         }
         continue;
       }
@@ -956,7 +991,7 @@
       const inp = freezeTimer > 0 && teamOf(t.id) === freezeTeam ? { dir: -1, fire: false } : (inputs[t.id] || { dir: -1, fire: false });
       if (inp.dir !== -1) {
         t.dir = inp.dir;
-        const tankSpeed = SPEED + Math.min(5, t.power || 0) * 12;
+        const tankSpeed=(SPEED+Math.min(5,t.power||0)*12)*(worldEvent&&worldEvent.id==='speed'?1.45:1)*(t.boss?0.72:1);
         const nx = t.x + DX[t.dir] * tankSpeed * dt;
         const ny = t.y + DY[t.dir] * tankSpeed * dt;
         if (!tankBlocked(nx, ny, t.id)) {
@@ -1021,12 +1056,9 @@
             t.shield = false;
             spawnParticles(t.x + TANK_SIZE / 2, t.y + TANK_SIZE / 2, '#63e6ff', 18);
             beep(520, 0.16, 'triangle', 0.1, 180);
-          } else if (t.invuln <= 0) {
-            t.alive = false;
-            t.power = Math.max(0, (t.power || 0) - 1);
-            t.respawn = 1.6;
-            score[teamOf(b.owner)]++;
-            updateHud();
+          } else if(t.invuln<=0){
+            if(t.boss&&(t.hp||1)>1){t.hp--;spawnParticles(t.x+TANK_SIZE/2,t.y+TANK_SIZE/2,'#fbbf24',12);announce('БОСС ПОВРЕЖДЁН: '+t.hp+' / 5');}
+            else{t.alive=false;t.power=Math.max(0,(t.power||0)-1);t.respawn=t.boss?999999:1.6;registerKill(b.owner,t);}
             createExplosion(t.x + TANK_SIZE / 2, t.y + TANK_SIZE / 2);
             spawnParticles(t.x + TANK_SIZE / 2, t.y + TANK_SIZE / 2, '#f6ad55', 22);
             sfxBoom();
@@ -1140,7 +1172,7 @@
     ctx.restore();
     ctx.globalAlpha = 1;
     ctx.save(); ctx.font = 'bold 10px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
-    const tag = t.isBot ? 'BOT' : 'P' + (t.id + 1); ctx.strokeText(tag, cx, t.y + TANK_SIZE + 9); ctx.fillText(tag, cx, t.y + TANK_SIZE + 9); ctx.restore();
+    const tag=t.boss?'BOSS':(t.isBot?'BOT '+(t.id-(mode==='host'?2:0)):'P'+(t.id+1)); ctx.strokeText(tag, cx, t.y + TANK_SIZE + 9); ctx.fillText(tag, cx, t.y + TANK_SIZE + 9); ctx.restore();
 
     // One-hit shield: a bright outline around the whole tank model.
     if (t.shield) {
@@ -1221,6 +1253,9 @@
       ctx.restore();
     }
 
+    // Capture bases: enter the marked enemy zone and hold it for three seconds.
+    ctx.save();ctx.strokeStyle='#f6e05e';ctx.lineWidth=3;ctx.setLineDash([6,4]);ctx.strokeRect(SIZE/2-48,4,64,54);ctx.strokeRect(SIZE/2-48,SIZE-62,64,54);ctx.setLineDash([]);
+    ctx.font='bold 10px Arial';ctx.textAlign='center';ctx.fillStyle='#fff3c4';ctx.fillText('БАЗА БОТОВ',SIZE/2-16,18);ctx.fillText('БАЗА ИГРОКОВ',SIZE/2-16,SIZE-48);ctx.restore();
     // Explosions
     for (const ex of explosions) {
       const p = 1 - ex.life / ex.maxLife;
@@ -1237,6 +1272,8 @@
 
     // Tanks
     tanks.forEach(drawTank);
+    const boss=tanks.find(t=>t.boss&&t.alive);if(boss){ctx.save();ctx.fillStyle='#fff';ctx.font='bold 13px Arial';ctx.textAlign='center';ctx.fillText('BOSS ♥ '+boss.hp+'/5',boss.x+16,boss.y-8);ctx.restore();}
+    if(worldEvent&&worldEvent.id==='fog'){ctx.save();ctx.fillStyle='rgba(12,18,28,.48)';ctx.fillRect(0,0,SIZE,SIZE);ctx.restore();}
 
     // Bullets
     ctx.fillStyle = '#fff';
@@ -1279,7 +1316,7 @@
           netTimer += dt;
           if (netTimer >= 0.033) { // ~30 Hz sync
             netTimer = 0;
-            Object.values(remoteConnections).forEach(c => { if (c && c.open) c.send({ t: 'state', map, tanks, bullets, bonuses, freezeTimer, freezeTeam, teamMode, wallRespawnTimer, explosions, particles, score }); });
+            Object.values(remoteConnections).forEach(c => { if (c && c.open) c.send({ t: 'state', map,tanks,bullets,bonuses,freezeTimer,freezeTeam,teamMode,wallRespawnTimer,explosions,particles,score,teamStreak,worldEvent,worldEventTimer,baseProgress,baseCooldown,bossTimer,bossSerial}); });
           }
         }
       } else if (mode === 'client' && conn && conn.open) {
@@ -1414,7 +1451,14 @@
             if (typeof data.teamMode === 'boolean') teamMode = data.teamMode;
             if (Number.isFinite(data.wallRespawnTimer)) wallRespawnTimer = data.wallRespawnTimer;
             if (Array.isArray(data.explosions)) explosions = data.explosions;
-            if (Array.isArray(data.particles)) particles = data.particles;
+            if(Array.isArray(data.particles))particles=data.particles;
+            if(Array.isArray(data.teamStreak))teamStreak=data.teamStreak;
+            if(data.worldEvent!==undefined)worldEvent=data.worldEvent;
+            if(Number.isFinite(data.worldEventTimer))worldEventTimer=data.worldEventTimer;
+            if(Array.isArray(data.baseProgress))baseProgress=data.baseProgress;
+            if(Array.isArray(data.baseCooldown))baseCooldown=data.baseCooldown;
+            if(Number.isFinite(data.bossTimer))bossTimer=data.bossTimer;
+            if(Number.isFinite(data.bossSerial))bossSerial=data.bossSerial;
           }
           if (score[0] !== data.score[0] || score[1] !== data.score[1]) sfxBoom();
           score = data.score;
@@ -1456,7 +1500,7 @@
     document.getElementById('code-display').style.display = 'none';
     setStatus('Ты вышел из игры. Можно начать новую.', 'ok');
     lobbyEl.classList.remove('hidden');
-    roomBadge.textContent = 'v17 • Офлайн';
+    roomBadge.textContent = 'v18 • Офлайн';
   });
 })();
 </script>
