@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
-<title>Танчики Онлайн v13 (Battle City P2P)</title>
+<title>Танчики Онлайн v14 (Battle City P2P)</title>
 <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
 <style>
   :root {
@@ -328,7 +328,7 @@
 
 <div id="hud">
   <div class="score-box"><span class="dot p1"></span> P1: <span id="s1">0</span></div>
-  <div id="room-badge">v13 • Офлайн</div>
+  <div id="room-badge">v14 • Офлайн</div>
   <div class="score-box"><span id="s2">0</span> :P2 <span class="dot p2"></span></div>
   <button id="exit-btn" type="button" title="Выйти из игры">ВЫХОД</button>
   <button id="sound-btn" title="Звук">🔊</button>
@@ -351,15 +351,15 @@
 <div id="lobby">
   <div class="card">
     <h1>Танчики Онлайн</h1>
-    <div class="ver-badge">Версия v13</div>
-    <div class="sub">Мультиплеер по сети • Только цифры для входа</div>
+    <div class="ver-badge">Версия v14</div>
+    <div class="sub">Мультиплеер по сети • До 3 игроков • Только цифры для входа</div>
 
-    <label for="network-bot-count" style="display:block;text-align:left;font-size:13px;color:#cbd5e0;margin:10px 0 6px;">Ботов в сетевой игре (0 = дуэль, больше 0 = команда против ботов)</label>
+    <label for="network-bot-count" style="display:block;text-align:left;font-size:13px;color:#cbd5e0;margin:10px 0 6px;">Ботов в сетевой игре (до 3 игроков + боты; 0 = игроки против игроков)</label>
     <select id="network-bot-count" style="width:100%;padding:11px 12px;margin:0 0 10px;border-radius:9px;border:1px solid #4a5568;background:#111418;color:#edf2f7;font-size:15px;">
-      <option value="0">Без ботов — 1 на 1</option>
-      <option value="1">2 игрока + 1 бот</option>
-      <option value="2">2 игрока + 2 бота</option>
-      <option value="3">2 игрока + 3 бота</option>
+      <option value="0">Без ботов — до 3 игроков</option>
+      <option value="1">Игроки + 1 бот</option>
+      <option value="2">Игроки + 2 бота</option>
+      <option value="3">Игроки + 3 бота</option>
     </select>
     <button id="btn-host" type="button" class="btn btn-primary">Создать сетевую игру</button>
 
@@ -431,9 +431,9 @@
   const TILE = 40; // 13 * 40 = 520
   const SIZE = GRID * TILE;
   const TANK_SIZE = 32;
-  const SPEED = 110; // Base tank speed; stars increase it by 10 px/sec each
+  const SPEED = 78; // Lower starting speed; stars add 10 px/sec each
   const BULLET_SPEED = 250; // Base bullet speed; stars increase it
-  const FIRE_COOLDOWN = 0.75;
+  const FIRE_COOLDOWN = 1.15;
   const PREFIX = 'tank-bc-ru-';
 
   // 0: empty, 1: brick, 2: steel, 3: bush, 4: water
@@ -513,6 +513,9 @@
   let score = [0, 0];
   let peer = null;
   let conn = null;
+  const remoteConnections = {};
+  const remoteInputs = {};
+  let localPlayerId = 0;
   let myCode = '';
   let netTimer = 0;
 
@@ -531,7 +534,7 @@
   }
 
   function teamOf(id) {
-    return teamMode ? (id <= 1 ? 0 : 1) : (id === 0 ? 0 : 1);
+    return teamMode ? (id <= 2 ? 0 : 1) : (id === 0 ? 0 : 1);
   }
 
   function countBrickWalls() {
@@ -559,14 +562,20 @@
   }
 
   function spawnTank(id) {
-    if (id === 0) {
-      return { id: 0, x: 4, y: SIZE - TANK_SIZE - 4, dir: 0, cd: 0, alive: true, respawn: 0, invuln: 2.0, shield: false, piercingTimer: 0, power: 0, color: '#f5b942', barrel: '#fff3c4' };
-    }
-    const slots = [24, 144, 264, 384];
-    const colors = ['#4fd1c5', '#68d391', '#f687b3', '#b794f4'];
-    const barrels = ['#c6f6d5', '#c6f6d5', '#fed7e2', '#e9d8fd'];
-    const n = Math.min(4, Math.max(1, id));
-    return { id, x: slots[n - 1], y: 4, dir: 2, cd: 0, alive: true, respawn: 0, invuln: 2.0, shield: false, piercingTimer: 0, power: 0, color: colors[n - 1], barrel: barrels[n - 1] };
+    const isBot = mode === 'bot' || (mode === 'host' && teamMode && id >= 3);
+    const playerSpawns = [
+      { x: 24, y: SIZE - TANK_SIZE - 24, dir: 0, color: '#f5b942', barrel: '#fff3c4' },
+      { x: SIZE - TANK_SIZE - 24, y: SIZE - TANK_SIZE - 24, dir: 0, color: '#38bdf8', barrel: '#e0f2fe' },
+      { x: Math.floor((SIZE - TANK_SIZE) / 2), y: SIZE - TANK_SIZE - 24, dir: 0, color: '#a78bfa', barrel: '#ede9fe' }
+    ];
+    const botSpawns = [
+      { x: 24, y: 24, dir: 2, color: '#ef4444', barrel: '#fecaca' },
+      { x: 144, y: 24, dir: 2, color: '#f97316', barrel: '#ffedd5' },
+      { x: 264, y: 24, dir: 2, color: '#dc2626', barrel: '#fee2e2' },
+      { x: 384, y: 24, dir: 2, color: '#b45309', barrel: '#fef3c7' }
+    ];
+    const slot = isBot ? botSpawns[Math.min(3, Math.max(0, id - (mode === 'host' ? 3 : 1)))] : playerSpawns[Math.min(2, id)];
+    return { id, x: slot.x, y: slot.y, dir: slot.dir, cd: 0, alive: true, respawn: 0, invuln: 3.0, shield: false, piercingTimer: 0, power: 0, color: slot.color, barrel: slot.barrel, isBot };
   }
 
   function startGame(selectedMode, codeText) {
@@ -575,23 +584,24 @@
     teamMode = selectedMode === 'host' && networkBotCount > 0;
     botCount = selectedMode === 'bot' ? Math.min(4, Math.max(1, Number(document.getElementById('bot-count').value) || 1)) : (teamMode ? networkBotCount : 0);
     tanks = [spawnTank(0)];
+    localPlayerId = 0;
     if (selectedMode === 'bot') {
       for (let id = 1; id <= botCount; id++) tanks.push(spawnTank(id));
     } else {
       tanks.push(spawnTank(1));
-      if (teamMode) for (let id = 2; id < 2 + botCount; id++) tanks.push(spawnTank(id));
+      if (teamMode) for (let id = 3; id < 3 + botCount; id++) tanks.push(spawnTank(id));
     }
     Object.keys(botBrains).forEach(k => delete botBrains[k]);
     bullets = [];
     particles = [];
     bonuses = [];
-    bonusSpawnTimer = 3;
+    bonusSpawnTimer = 1.5;
     freezeTimer = 0;
     freezeTeam = 1;
     explosions = [];
     score = [0, 0];
     updateHud();
-    roomBadge.textContent = 'v13 • ' + (teamMode ? 'Команда против ботов' : codeText);
+    roomBadge.textContent = 'v14 • ' + (teamMode ? 'Команда против ботов' : codeText);
     document.getElementById('exit-btn').classList.add('visible');
     lobbyEl.classList.add('hidden');
     gameStarted = true;
@@ -738,7 +748,7 @@
 
   function fireTank(t) {
     if (!t.alive || t.cd > 0) return;
-    t.cd = Math.max(0.42, FIRE_COOLDOWN - (t.power || 0) * 0.10);
+    t.cd = Math.max(0.62, FIRE_COOLDOWN - (t.power || 0) * 0.16);
     const cx = t.x + TANK_SIZE / 2;
     const cy = t.y + TANK_SIZE / 2;
     const offsets = (t.power || 0) >= 3 ? [-7, 7] : [0];
@@ -784,7 +794,7 @@
   }
 
   // ---- Classic Battle City bonuses ----
-  const BONUS_TYPES = ['star', 'star', 'star', 'star', 'helmet', 'grenade', 'clock', 'shield', 'piercing'];
+  const BONUS_TYPES = ['star', 'star', 'star', 'star', 'star', 'star', 'helmet', 'grenade', 'clock', 'shield', 'piercing'];
   const BONUS_STYLE = {
     star: { color: '#f6e05e', mark: '★' },
     helmet: { color: '#63b3ed', mark: 'H' },
@@ -852,7 +862,7 @@
     bonusSpawnTimer -= dt;
     if (bonusSpawnTimer <= 0) {
       spawnBonus();
-      bonusSpawnTimer = 5 + Math.random() * 4;
+      bonusSpawnTimer = 3 + Math.random() * 2;
     }
     for (let i = bonuses.length - 1; i >= 0; i--) {
       const bonus = bonuses[i];
@@ -877,8 +887,8 @@
     if (mode === 'bot') {
       for (let id = 1; id < tanks.length; id++) inputs[id] = getBotInput(id, dt);
     } else {
-      inputs[1] = remoteInput;
-      if (mode === 'host' && teamMode) for (let id = 2; id < tanks.length; id++) inputs[id] = getBotInput(id, dt);
+      for (const id of [1, 2]) inputs[id] = remoteInputs[id] || { dir: -1, fire: false };
+      if (mode === 'host' && teamMode) for (let id = 3; id < tanks.length; id++) inputs[id] = getBotInput(id, dt);
     }
 
     for (const t of tanks) {
@@ -898,7 +908,7 @@
       const inp = freezeTimer > 0 && teamOf(t.id) === freezeTeam ? { dir: -1, fire: false } : (inputs[t.id] || { dir: -1, fire: false });
       if (inp.dir !== -1) {
         t.dir = inp.dir;
-        const tankSpeed = SPEED + Math.min(3, t.power || 0) * 10;
+        const tankSpeed = SPEED + Math.min(3, t.power || 0) * 12;
         const nx = t.x + DX[t.dir] * tankSpeed * dt;
         const ny = t.y + DY[t.dir] * tankSpeed * dt;
         if (!tankBlocked(nx, ny, t.id)) {
@@ -1067,9 +1077,10 @@
       ctx.fillRect(-15, y, 7, 2);
       ctx.fillRect(8, y, 7, 2);
     }
-    // Body
+    // Body (players have a bright double outline; bots have a red marker).
     ctx.fillStyle = t.color;
     ctx.fillRect(-9, -11, 18, 22);
+    ctx.strokeStyle = t.isBot ? '#7f1d1d' : '#ffffff'; ctx.lineWidth = t.isBot ? 2 : 3; ctx.strokeRect(-10, -12, 20, 24);
     // Turret
     ctx.fillStyle = '#1a202c';
     ctx.fillRect(-5, -5, 10, 10);
@@ -1080,6 +1091,8 @@
     ctx.fillRect(-2.5, -18, 5, 14);
     ctx.restore();
     ctx.globalAlpha = 1;
+    ctx.save(); ctx.font = 'bold 10px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
+    const tag = t.isBot ? 'BOT' : 'P' + (t.id + 1); ctx.strokeText(tag, cx, t.y + TANK_SIZE + 9); ctx.fillText(tag, cx, t.y + TANK_SIZE + 9); ctx.restore();
 
     // One-hit shield: a bright outline around the whole tank model.
     if (t.shield) {
@@ -1121,6 +1134,16 @@
   function render() {
     ctx.fillStyle = '#000';
     ctx.fillRect(0, 0, SIZE, SIZE);
+
+    // Clearly marked spawn zones: player area at bottom, bot area at top.
+    ctx.save();
+    ctx.fillStyle = 'rgba(56,189,248,0.10)'; ctx.fillRect(0, SIZE - 84, SIZE, 84);
+    ctx.strokeStyle = 'rgba(56,189,248,0.75)'; ctx.lineWidth = 2; ctx.strokeRect(4, SIZE - 80, SIZE - 8, 72);
+    ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 12px Arial'; ctx.fillText('ЗОНА ИГРОКОВ P1 / P2 / P3', 12, SIZE - 62);
+    ctx.fillStyle = 'rgba(239,68,68,0.10)'; ctx.fillRect(0, 0, SIZE, 76);
+    ctx.strokeStyle = 'rgba(239,68,68,0.75)'; ctx.strokeRect(4, 4, SIZE - 8, 68);
+    ctx.fillStyle = '#fca5a5'; ctx.fillText('ЗОНА БОТОВ', 12, 20);
+    ctx.restore();
 
     // Base tiles (except bushes)
     for (let r = 0; r < GRID; r++) {
@@ -1208,14 +1231,14 @@
           netTimer += dt;
           if (netTimer >= 0.033) { // ~30 Hz sync
             netTimer = 0;
-            conn.send({ t: 'state', map, tanks, bullets, bonuses, freezeTimer, freezeTeam, teamMode, wallRespawnTimer, explosions, particles, score });
+            Object.values(remoteConnections).forEach(c => { if (c && c.open) c.send({ t: 'state', map, tanks, bullets, bonuses, freezeTimer, freezeTeam, teamMode, wallRespawnTimer, explosions, particles, score }); });
           }
         }
       } else if (mode === 'client' && conn && conn.open) {
         netTimer += dt;
         if (netTimer >= 0.033) {
           netTimer = 0;
-          conn.send({ t: 'input', input: getLocalInput() });
+          conn.send({ t: 'input', input: getLocalInput(), playerId: localPlayerId });
         }
       }
       stepParticles(dt);
@@ -1243,6 +1266,8 @@
     }
     if (peer) peer.destroy();
     conn = null;
+    Object.keys(remoteConnections).forEach(k => delete remoteConnections[k]);
+    Object.keys(remoteInputs).forEach(k => delete remoteInputs[k]);
     gameStarted = false;
     networkBotCount = Math.min(3, Math.max(0, Number(document.getElementById('network-bot-count').value) || 0));
     myCode = gen4DigitCode();
@@ -1262,42 +1287,44 @@
       }
     });
     peer.on('connection', (c) => {
-      if (conn && (conn.open || gameStarted)) {
-        c.close();
-        setStatus('В комнате уже есть игрок.', 'err');
-        return;
-      }
-      conn = c;
-      let started = false;
-      const startWhenReady = () => {
-        if (started || !conn || !conn.open) return;
-        started = true;
-        setStatus('Игрок подключён. Игра начинается!', 'ok');
-        startGame('host', 'Код: ' + myCode);
+      const occupied = Object.keys(remoteConnections).map(Number);
+      const playerId = [1, 2].find(id => !remoteConnections[id]);
+      if (playerId === undefined) { c.close(); setStatus('Комната заполнена: максимум 3 игрока.', 'err'); return; }
+      remoteConnections[playerId] = c;
+      if (!conn) conn = c;
+      let welcomed = false;
+      const welcome = () => {
+        if (welcomed || !c.open) return;
+        welcomed = true;
+        c.send({ t: 'welcome', playerId });
+        if (!gameStarted) {
+          startGame('host', 'Код: ' + myCode);
+          setStatus('Игрок подключён. Можно подключить ещё одного (максимум 3 игрока).', 'ok');
+        } else {
+          const existing = tanks.find(t => t.id === playerId);
+          if (existing) Object.assign(existing, spawnTank(playerId));
+          else tanks.push(spawnTank(playerId));
+          remoteInputs[playerId] = { dir: -1, fire: false };
+          setStatus('Подключился игрок P' + (playerId + 1) + '. В комнате ' + (Object.keys(remoteConnections).length + 1) + ' игрока.', 'ok');
+        }
       };
-      conn.on('open', startWhenReady);
-      conn.on('data', (data) => {
+      c.on('open', welcome);
+      c.on('data', data => {
         if (data && data.t === 'input' && data.input) {
           const dir = Number(data.input.dir);
-          remoteInput = {
-            dir: Number.isInteger(dir) && dir >= -1 && dir <= 3 ? dir : -1,
-            fire: data.input.fire === true
-          };
+          remoteInputs[playerId] = { dir: Number.isInteger(dir) && dir >= -1 && dir <= 3 ? dir : -1, fire: data.input.fire === true };
         }
       });
-      conn.on('close', () => {
-        if (!gameStarted) setStatus('Игрок отключился до начала игры. Можно подключиться снова.', 'err');
-        else setStatus('Второй игрок отключился. Обнови страницу для новой комнаты.', 'err');
-        conn = null;
+      c.on('close', () => {
+        delete remoteConnections[playerId]; delete remoteInputs[playerId];
+        const tank = tanks.find(t => t.id === playerId);
+        if (tank) { tank.alive = false; tank.respawn = 999999; }
+        if (conn === c) conn = Object.values(remoteConnections)[0] || null;
+        setStatus('Игрок P' + (playerId + 1) + ' вышел. Место свободно — он может подключиться снова.', 'ok');
       });
-      conn.on('error', () => setStatus('Ошибка соединения с игроком.', 'err'));
-      if (conn.open) startWhenReady();
-      setTimeout(() => {
-        if (!started && conn && !conn.open) {
-          setStatus('Не удалось установить соединение за 15 секунд. Попробуй снова.', 'err');
-          conn.close();
-        }
-      }, 15000);
+      c.on('error', () => setStatus('Ошибка соединения с игроком P' + (playerId + 1) + '.', 'err'));
+      if (c.open) welcome();
+      setTimeout(() => { if (!welcomed && !c.open) { setStatus('Не удалось установить соединение за 15 секунд.', 'err'); c.close(); } }, 15000);
     });
   }
 
@@ -1314,20 +1341,20 @@
     }
     if (peer) peer.destroy();
     conn = null;
+    localPlayerId = 1;
     gameStarted = false;
     setStatus('Подключение к ' + raw + '...');
     peer = new Peer();
     peer.on('open', () => {
       conn = peer.connect(PREFIX + raw, { reliable: true });
       let started = false;
-      const startWhenReady = () => {
-        if (started || !conn || !conn.open) return;
-        started = true;
-        setStatus('Успешно подключено!', 'ok');
-        startGame('client', 'Код: ' + raw);
-      };
-      conn.on('open', startWhenReady);
+      conn.on('open', () => setStatus('Соединение установлено, получаем место игрока...'));
       conn.on('data', (data) => {
+        if (data && data.t === 'welcome' && Number.isInteger(data.playerId)) {
+          localPlayerId = data.playerId;
+          if (!started) { started = true; setStatus('Ты игрок P' + (localPlayerId + 1) + '.', 'ok'); startGame('client', 'Код: ' + raw); localPlayerId = data.playerId; }
+          return;
+        }
         if (data && data.t === 'state' && Array.isArray(data.score)) {
           if (Array.isArray(data.map) && Array.isArray(data.tanks) && Array.isArray(data.bullets)) {
             map = data.map;
@@ -1352,12 +1379,8 @@
         conn = null;
       });
       conn.on('error', () => setStatus('Не удалось подключиться к коду ' + raw + '. Проверь код и интернет.', 'err'));
-      if (conn.open) startWhenReady();
       setTimeout(() => {
-        if (!started && conn && !conn.open) {
-          setStatus('Хост не ответил за 15 секунд. Проверь код и попробуй снова.', 'err');
-          conn.close();
-        }
+        if (!started && conn && !conn.open) { setStatus('Хост не ответил за 15 секунд. Проверь код и попробуй снова.', 'err'); conn.close(); }
       }, 15000);
     });
     peer.on('error', (err) => setStatus('Ошибка сети: ' + err.type, 'err'));
@@ -1377,12 +1400,15 @@
     resetJoystick();
     touchFire = false;
     if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+    if (mode === 'host') Object.values(remoteConnections).forEach(c => { try { c.close(); } catch (e) {} });
     if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+    Object.keys(remoteConnections).forEach(k => delete remoteConnections[k]);
+    Object.keys(remoteInputs).forEach(k => delete remoteInputs[k]);
     document.getElementById('exit-btn').classList.remove('visible');
     document.getElementById('code-display').style.display = 'none';
     setStatus('Ты вышел из игры. Можно начать новую.', 'ok');
     lobbyEl.classList.remove('hidden');
-    roomBadge.textContent = 'v13 • Офлайн';
+    roomBadge.textContent = 'v14 • Офлайн';
   });
 })();
 </script>
