@@ -1,0 +1,1464 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+<title>Танчики Онлайн v15 (Battle City P2P)</title>
+<script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+<style>
+  :root {
+    --bg: #111418;
+    --panel: #1b222a;
+    --accent: #f5b942;
+    --p1: #f5b942;
+    --p2: #4fd1c5;
+    --danger: #e53e3e;
+    --text: #edf2f7;
+    --muted: #a0aec0;
+  }
+  * {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+    user-select: none;
+  }
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+    overflow: hidden;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: space-between;
+  }
+
+  /* Header / Scoreboard */
+  #hud {
+    width: 100%;
+    max-width: 600px;
+    padding: 8px 12px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    background: var(--panel);
+    border-bottom: 2px solid #2d3748;
+    font-size: 14px;
+    font-weight: 700;
+    z-index: 10;
+  }
+  .score-box {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+  }
+  .dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    display: inline-block;
+  }
+  .dot.p1 { background: var(--p1); }
+  .dot.p2 { background: var(--p2); }
+  #room-badge {
+    font-size: 12px;
+    color: var(--muted);
+    background: #111418;
+    padding: 3px 8px;
+    border-radius: 12px;
+    border: 1px solid #2d3748;
+  }
+
+  /* Canvas wrapper */
+  #game-wrap {
+    flex: 1;
+    width: 100%;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 6px;
+    position: relative;
+    overflow: hidden;
+  }
+  canvas {
+    background: #000;
+    border: 3px solid #4a5568;
+    box-shadow: 0 0 24px rgba(0,0,0,0.7);
+    image-rendering: pixelated;
+    max-width: 100%;
+    max-height: 100%;
+    aspect-ratio: 1 / 1;
+  }
+
+  /* Lobby Overlay */
+  #lobby {
+    position: fixed;
+    inset: 0;
+    background: rgba(11, 14, 18, 0.96);
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    z-index: 50;
+    touch-action: auto;
+  }
+  #lobby.hidden { display: none; }
+  .card {
+    background: var(--panel);
+    border: 2px solid #2d3748;
+    border-radius: 14px;
+    padding: 22px;
+    width: 100%;
+    max-width: 360px;
+    text-align: center;
+    box-shadow: 0 12px 32px rgba(0,0,0,0.5);
+  }
+  h1 {
+    margin: 0 0 4px;
+    font-size: 26px;
+    letter-spacing: 1px;
+    color: var(--accent);
+    text-transform: uppercase;
+  }
+  .ver-badge {
+    display: inline-block;
+    font-size: 11px;
+    font-weight: 700;
+    color: var(--bg);
+    background: var(--p2);
+    padding: 2px 8px;
+    border-radius: 10px;
+    margin-bottom: 8px;
+  }
+  .sub {
+    color: var(--muted);
+    font-size: 13px;
+    margin-bottom: 18px;
+  }
+  .btn {
+    width: 100%;
+    padding: 13px 16px;
+    border: none;
+    border-radius: 10px;
+    font-size: 15px;
+    font-weight: 700;
+    cursor: pointer;
+    margin-bottom: 10px;
+    transition: transform 0.08s, opacity 0.15s;
+    touch-action: manipulation;
+  }
+  .btn:active { transform: scale(0.97); }
+  .btn-primary { background: var(--accent); color: #111; }
+  .btn-secondary { background: #2b6cb0; color: #fff; }
+  .btn-bot { background: #2d3748; color: #e2e8f0; border: 1px solid #4a5568; }
+  .divider {
+    margin: 12px 0;
+    color: var(--muted);
+    font-size: 12px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+  .divider::before, .divider::after {
+    content: "";
+    flex: 1;
+    height: 1px;
+    background: #2d3748;
+  }
+  .join-row {
+    display: flex;
+    align-items: stretch;
+    gap: 8px;
+    width: 100%;
+    min-width: 0;
+    margin-bottom: 10px;
+  }
+  .join-row input[type="text"] {
+    flex: 1 1 0;
+    width: 0;
+    min-width: 0;
+  }
+  #btn-join {
+    flex: 0 0 auto;
+    width: auto;
+    white-space: nowrap;
+  }
+  input[type="text"] {
+    flex: 1;
+    padding: 12px;
+    border-radius: 10px;
+    border: 2px solid #4a5568;
+    background: #111418;
+    color: #fff;
+    font-size: 20px;
+    font-weight: 700;
+    text-align: center;
+    letter-spacing: 4px;
+    outline: none;
+    user-select: text;
+    touch-action: auto;
+  }
+  input[type="text"]:focus { border-color: var(--p2); }
+  #code-display {
+    display: none;
+    background: #111418;
+    border: 2px dashed var(--accent);
+    border-radius: 10px;
+    padding: 14px;
+    margin: 12px 0;
+  }
+  #code-display .code-num {
+    font-size: 38px;
+    font-weight: 900;
+    letter-spacing: 8px;
+    color: var(--accent);
+    margin: 4px 0;
+  }
+  #status-msg {
+    font-size: 13px;
+    color: #cbd5e0;
+    min-height: 18px;
+    margin-top: 6px;
+  }
+  .err { color: #fc8181 !important; }
+  .ok { color: #68d391 !important; }
+
+  /* Mobile Touch Controls (Joystick + Fire) */
+  #controls {
+    width: 100%;
+    max-width: 600px;
+    padding: 10px 24px 20px;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    z-index: 10;
+    touch-action: none;
+  }
+  #joy-zone {
+    width: 136px;
+    height: 136px;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    touch-action: none;
+  }
+  #joy-base {
+    width: 124px;
+    height: 124px;
+    border-radius: 50%;
+    background: rgba(45, 55, 72, 0.55);
+    border: 3px solid #4a5568;
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    box-shadow: inset 0 0 18px rgba(0,0,0,0.45);
+    touch-action: none;
+  }
+  #joy-knob {
+    width: 56px;
+    height: 56px;
+    border-radius: 50%;
+    background: radial-gradient(circle at 35% 35%, #f5b942, #c6861e);
+    border: 2px solid #fff3c4;
+    box-shadow: 0 4px 12px rgba(0,0,0,0.5);
+    position: absolute;
+    transform: translate(0px, 0px);
+    pointer-events: none;
+    transition: transform 0.08s ease-out;
+  }
+  #joy-knob.dragging {
+    transition: none;
+  }
+  #fire-btn {
+    width: 104px;
+    height: 104px;
+    border-radius: 50%;
+    border: 3px solid #fc8181;
+    background: rgba(229, 62, 62, 0.85);
+    color: #fff;
+    font-size: 16px;
+    font-weight: 700;
+    letter-spacing: 1px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 0;
+    box-shadow: 0 4px 14px rgba(0,0,0,0.45);
+    touch-action: none;
+  }
+  #fire-btn.active {
+    background: var(--accent);
+    color: #111;
+    border-color: var(--accent);
+    transform: scale(0.95);
+  }
+  #exit-btn {
+    display: none;
+    background: #742a2a;
+    border: 1px solid #fc8181;
+    color: #fff;
+    border-radius: 8px;
+    padding: 5px 8px;
+    font-size: 11px;
+    font-weight: 800;
+    cursor: pointer;
+    white-space: nowrap;
+    touch-action: manipulation;
+  }
+  #exit-btn.visible { display: inline-flex; }
+  #sound-btn {
+    background: transparent;
+    border: 1px solid #4a5568;
+    color: #cbd5e0;
+    border-radius: 8px;
+    padding: 2px 7px;
+    font-size: 12px;
+    cursor: pointer;
+    touch-action: manipulation;
+  }
+</style>
+</head>
+<body>
+
+<div id="hud">
+  <div class="score-box"><span class="dot p1"></span> P1: <span id="s1">0</span></div>
+  <div id="room-badge">v14 • Офлайн</div>
+  <div class="score-box"><span id="s2">0</span> :P2 <span class="dot p2"></span></div>
+  <button id="exit-btn" type="button" title="Выйти из игры">ВЫХОД</button>
+  <button id="sound-btn" title="Звук">🔊</button>
+</div>
+
+<div id="game-wrap">
+  <canvas id="canvas" width="520" height="520"></canvas>
+</div>
+
+<div id="controls">
+  <div id="joy-zone">
+    <div id="joy-base">
+      <div id="joy-knob"></div>
+    </div>
+  </div>
+  <button id="fire-btn" type="button">ОГОНЬ</button>
+</div>
+
+<!-- Lobby -->
+<div id="lobby">
+  <div class="card">
+    <h1>Танчики Онлайн</h1>
+    <div class="ver-badge">Версия v15</div>
+    <div class="sub">Мультиплеер по сети • До 3 игроков • Только цифры для входа</div>
+
+    <label for="network-bot-count" style="display:block;text-align:left;font-size:13px;color:#cbd5e0;margin:10px 0 6px;">Ботов в сетевой игре (до 3 игроков + боты; 0 = игроки против игроков)</label>
+    <select id="network-bot-count" style="width:100%;padding:11px 12px;margin:0 0 10px;border-radius:9px;border:1px solid #4a5568;background:#111418;color:#edf2f7;font-size:15px;">
+      <option value="0">Без ботов — до 3 игроков</option>
+      <option value="1">Игроки + 1 бот</option>
+      <option value="2">Игроки + 2 бота</option>
+      <option value="3">Игроки + 3 бота</option>
+    </select>
+    <button id="btn-host" type="button" class="btn btn-primary">Создать сетевую игру</button>
+
+    <div id="code-display">
+      <div style="font-size:12px;color:#a0aec0;">Скажи этот код другу:</div>
+      <div class="code-num" id="my-code">----</div>
+      <div style="font-size:12px;color:#cbd5e0;">Ожидание подключения...</div>
+    </div>
+
+    <div class="divider">ИЛИ ВОЙТИ ПО КОДУ</div>
+
+    <div class="join-row">
+      <input id="join-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="4" placeholder="1234" autocomplete="off">
+      <button id="btn-join" type="button" class="btn btn-secondary" style="width:auto;margin:0;padding:0 18px;">Войти</button>
+    </div>
+
+    <div class="divider">ТРЕНИРОВКА</div>
+    <label for="bot-count" style="display:block;text-align:left;font-size:13px;color:#cbd5e0;margin:0 0 6px;">Количество ботов</label>
+    <select id="bot-count" style="width:100%;padding:11px 12px;margin:0 0 10px;border-radius:9px;border:1px solid #4a5568;background:#111418;color:#edf2f7;font-size:15px;">
+      <option value="1">1 бот — легко</option>
+      <option value="2">2 бота</option>
+      <option value="3">3 бота</option>
+      <option value="4">4 бота — сложно</option>
+    </select>
+    <button id="btn-bot" type="button" class="btn btn-bot">Играть против ботов</button>
+
+    <div id="status-msg"></div>
+  </div>
+</div>
+
+<script>
+(() => {
+  // ---- Audio ----
+  let audioCtx = null;
+  let soundOn = true;
+  function initAudio() {
+    try {
+      if (!audioCtx) audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+      if (audioCtx.state === 'suspended') audioCtx.resume();
+    } catch (e) {}
+  }
+  function beep(freq, dur, type = 'square', vol = 0.08, slideTo = null) {
+    if (!soundOn || !audioCtx) return;
+    try {
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = type;
+      osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+      if (slideTo) osc.frequency.exponentialRampToValueAtTime(slideTo, audioCtx.currentTime + dur);
+      g.gain.setValueAtTime(vol, audioCtx.currentTime);
+      g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+      osc.connect(g);
+      g.connect(audioCtx.destination);
+      osc.start();
+      osc.stop(audioCtx.currentTime + dur);
+    } catch (e) {}
+  }
+  const sfxShoot = () => beep(320, 0.12, 'square', 0.07, 90);
+  const sfxHitWall = () => beep(140, 0.08, 'triangle', 0.06, 60);
+  const sfxBoom = () => beep(120, 0.35, 'sawtooth', 0.12, 28);
+
+  document.getElementById('sound-btn').addEventListener('click', (e) => {
+    soundOn = !soundOn;
+    e.target.textContent = soundOn ? '🔊' : '🔇';
+  });
+
+  // ---- Constants & Map ----
+  const GRID = 13;
+  const TILE = 40; // 13 * 40 = 520
+  const SIZE = GRID * TILE;
+  const TANK_SIZE = 32;
+  const SPEED = 78; // Lower starting speed; each of up to five stars adds 12 px/sec
+  const BULLET_SPEED = 250; // Base bullet speed; stars increase it
+  const FIRE_COOLDOWN = 1.15;
+  const PREFIX = 'tank-bc-ru-';
+
+  // 0: empty, 1: brick, 2: steel, 3: bush, 4: water
+  const BASE_MAP = [
+    [0,0,0,0,0,0,0,0,0,0,0,0,0],
+    [0,1,1,0,1,0,2,0,1,0,1,1,0],
+    [0,1,0,0,1,0,0,0,1,0,0,1,0],
+    [0,0,0,2,0,1,3,1,0,2,0,0,0],
+    [0,1,0,0,0,1,3,1,0,0,0,1,0],
+    [0,1,1,0,0,0,1,0,0,0,1,1,0],
+    [2,0,0,4,0,1,2,1,0,4,0,0,2],
+    [0,1,1,0,0,0,1,0,0,0,1,1,0],
+    [0,1,0,0,0,1,3,1,0,0,0,1,0],
+    [0,0,0,2,0,1,3,1,0,2,0,0,0],
+    [0,1,0,0,1,0,0,0,1,0,0,1,0],
+    [0,1,1,0,1,0,2,0,1,0,1,1,0],
+    [0,0,0,0,0,0,0,0,0,0,0,0,0],
+  ];
+
+  // Brick tiles use 11..25 as 10 + a 4-bit mask (TL, TR, BL, BR).
+  function isBrickTile(value) { return value === 1 || (value >= 11 && value <= 25); }
+  function brickMask(value) { return value === 1 ? 15 : value - 10; }
+  function damageBrick(r, c, b) {
+    const value = map[r][c];
+    if (!isBrickTile(value)) return false;
+    let mask = brickMask(value);
+    const lx = b.x - c * TILE, ly = b.y - r * TILE;
+    const central = Math.abs(lx - TILE / 2) <= 7 || Math.abs(ly - TILE / 2) <= 7;
+    let hitBits;
+    if (central) {
+      // A central hit removes a half; an off-centre hit removes one quarter.
+      if (b.dir === 0 || b.dir === 2) hitBits = lx < TILE / 2 ? 1 | 4 : 2 | 8;
+      else hitBits = ly < TILE / 2 ? 1 | 2 : 4 | 8;
+    } else {
+      hitBits = (ly < TILE / 2 ? (lx < TILE / 2 ? 1 : 2) : (lx < TILE / 2 ? 4 : 8));
+    }
+    const removed = mask & hitBits;
+    if (!removed) {
+      // If the chosen section is already gone, damage the nearest remaining quarter.
+      const candidates = [1, 2, 4, 8].filter(bit => mask & bit);
+      if (candidates.length) mask &= ~candidates[0];
+    } else mask &= ~hitBits;
+    map[r][c] = mask ? 10 + mask : 0;
+    spawnParticles(b.x, b.y, '#d6604d', 7);
+    sfxHitWall();
+    return true;
+  }
+
+  // Dirs: 0=up, 1=right, 2=down, 3=left
+  const DX = [0, 1, 0, -1];
+  const DY = [-1, 0, 1, 0];
+
+  const canvas = document.getElementById('canvas');
+  const ctx = canvas.getContext('2d');
+  const s1El = document.getElementById('s1');
+  const s2El = document.getElementById('s2');
+  const roomBadge = document.getElementById('room-badge');
+  const lobbyEl = document.getElementById('lobby');
+  const statusEl = document.getElementById('status-msg');
+
+  // ---- State ----
+  let mode = 'none'; // 'host' | 'client' | 'bot'
+  let gameStarted = false;
+  let map = [];
+  let tanks = [];
+  let bullets = [];
+  let particles = [];
+  let bonuses = [];
+  let bonusSpawnTimer = 6;
+  let freezeTimer = 0;
+  let freezeTeam = 1;
+  let teamMode = false;
+  let networkBotCount = 0;
+  let wallRespawnTimer = 7;
+  let wallTargetCount = 0;
+  let explosions = [];
+  let score = [0, 0];
+  let peer = null;
+  let conn = null;
+  const remoteConnections = {};
+  const remoteInputs = {};
+  let localPlayerId = 0;
+  let myCode = '';
+  let netTimer = 0;
+
+  // Input
+  const keys = {};
+  let joyDir = -1;
+  let touchFire = false;
+  let remoteInput = { dir: -1, fire: false };
+  let botCount = 1;
+  const botBrains = {};
+
+  function resetMap() {
+    map = BASE_MAP.map(row => row.slice());
+    wallTargetCount = map.flat().filter(isBrickTile).length;
+    wallRespawnTimer = 6;
+  }
+
+  function teamOf(id) {
+    return teamMode ? (id <= 2 ? 0 : 1) : (id === 0 ? 0 : 1);
+  }
+
+  function countBrickWalls() {
+    return map.reduce((sum, row) => sum + row.filter(isBrickTile).length, 0);
+  }
+
+  function updateRegeneratingWalls(dt) {
+    wallRespawnTimer -= dt;
+    if (wallRespawnTimer > 0) return;
+    wallRespawnTimer = 8 + Math.random() * 5;
+    if (countBrickWalls() >= wallTargetCount) return;
+    const spots = [];
+    for (let r = 1; r < GRID - 1; r++) for (let c = 1; c < GRID - 1; c++) {
+      if (map[r][c] !== 0) continue;
+      const x = c * TILE + 4, y = r * TILE + 4;
+      if (tanks.some(t => t.alive && rectHit(x, y, TILE - 8, TILE - 8, t.x - 8, t.y - 8, TANK_SIZE + 16, TANK_SIZE + 16))) continue;
+      if (bonuses.some(b => rectHit(x, y, TILE, TILE, b.x, b.y, 24, 24))) continue;
+      spots.push({ r, c });
+    }
+    if (spots.length) {
+      const spot = spots[Math.floor(Math.random() * spots.length)];
+      map[spot.r][spot.c] = 1;
+      spawnParticles(spot.c * TILE + TILE / 2, spot.r * TILE + TILE / 2, '#c85a32', 10);
+    }
+  }
+
+  function spawnTank(id) {
+    const isBot = (mode === 'bot' && id >= 1) || (mode === 'host' && teamMode && id >= 3);
+    const playerColors = [
+      { color: '#f5b942', barrel: '#fff3c4' },
+      { color: '#38bdf8', barrel: '#e0f2fe' },
+      { color: '#a78bfa', barrel: '#ede9fe' }
+    ];
+    const botColors = [
+      { color: '#ef4444', barrel: '#fecaca' },
+      { color: '#f97316', barrel: '#ffedd5' },
+      { color: '#dc2626', barrel: '#fee2e2' },
+      { color: '#b45309', barrel: '#fef3c7' }
+    ];
+    const palette = isBot ? botColors[Math.min(3, Math.max(0, id - (mode === 'host' ? 3 : 1)))] : playerColors[Math.min(2, id)];
+    const rows = isBot ? [0, 1, 2] : [10, 11, 12];
+    const candidates = [];
+    for (const r of rows) for (let c = 0; c < GRID; c++) {
+      const x = c * TILE + 4, y = r * TILE + 4;
+      const minC = Math.floor(x / TILE), maxC = Math.floor((x + TANK_SIZE - 1) / TILE);
+      const minR = Math.floor(y / TILE), maxR = Math.floor((y + TANK_SIZE - 1) / TILE);
+      let clear = true;
+      for (let rr = minR; rr <= maxR; rr++) for (let cc = minC; cc <= maxC; cc++) {
+        const tile = map[rr] && map[rr][cc];
+        if (tile === undefined || (tile !== 0 && tile !== 3)) clear = false;
+      }
+      if (!clear) continue;
+      if (tanks.some(t => t.id !== id && t.alive && rectHit(x, y, TANK_SIZE, TANK_SIZE, t.x, t.y, TANK_SIZE, TANK_SIZE))) continue;
+      candidates.push({ x, y });
+    }
+    candidates.sort((a, b) => {
+      const center = SIZE / 2 - TANK_SIZE / 2;
+      const ax = Math.abs(a.x + TANK_SIZE / 2 - center), bx = Math.abs(b.x + TANK_SIZE / 2 - center);
+      return ax - bx;
+    });
+    const preferred = candidates.length ? candidates[(Math.max(0, id) * 3) % candidates.length] : null;
+    // Last-resort safe spawn scan keeps a tank visible even on unusually crowded maps.
+    let fallback = preferred;
+    if (!fallback) {
+      for (let r = 0; r < GRID && !fallback; r++) for (let c = 0; c < GRID && !fallback; c++) {
+        const x = c * TILE + 4, y = r * TILE + 4;
+        if (!tankBlocked(x, y, id)) fallback = { x, y };
+      }
+    }
+    fallback = fallback || { x: isBot ? 4 : SIZE - TANK_SIZE - 4, y: isBot ? 4 : SIZE - TANK_SIZE - 4 };
+    return { id, x: fallback.x, y: fallback.y, dir: isBot ? 2 : 0, cd: 0, alive: true, respawn: 0, invuln: 3.0, shield: false, piercingTimer: 0, power: 0, color: palette.color, barrel: palette.barrel, isBot };
+  }
+
+  function startGame(selectedMode, codeText) {
+    mode = selectedMode;
+    resetMap();
+    teamMode = selectedMode === 'host' && networkBotCount > 0;
+    botCount = selectedMode === 'bot' ? Math.min(4, Math.max(1, Number(document.getElementById('bot-count').value) || 1)) : (teamMode ? networkBotCount : 0);
+    tanks = [spawnTank(0)];
+    localPlayerId = 0;
+    if (selectedMode === 'bot') {
+      for (let id = 1; id <= botCount; id++) tanks.push(spawnTank(id));
+    } else {
+      tanks.push(spawnTank(1));
+      if (teamMode) for (let id = 3; id < 3 + botCount; id++) tanks.push(spawnTank(id));
+    }
+    Object.keys(botBrains).forEach(k => delete botBrains[k]);
+    bullets = [];
+    particles = [];
+    bonuses = [];
+    bonusSpawnTimer = 1.5;
+    freezeTimer = 0;
+    freezeTeam = 1;
+    explosions = [];
+    score = [0, 0];
+    updateHud();
+    roomBadge.textContent = 'v17 • ' + (teamMode ? 'Команда против ботов' : codeText);
+    document.getElementById('exit-btn').classList.add('visible');
+    lobbyEl.classList.add('hidden');
+    gameStarted = true;
+    initAudio();
+  }
+
+  function updateHud() {
+    s1El.textContent = score[0];
+    s2El.textContent = score[1];
+  }
+
+  // ---- Virtual Joystick ----
+  const joyZone = document.getElementById('joy-zone');
+  const joyBase = document.getElementById('joy-base');
+  const joyKnob = document.getElementById('joy-knob');
+  const JOY_MAX_DIST = 34;
+  const JOY_DEAD_ZONE = 10;
+  let joyPointerId = null;
+
+  function updateJoystick(clientX, clientY) {
+    const rect = joyBase.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    let dx = clientX - cx;
+    let dy = clientY - cy;
+    const dist = Math.hypot(dx, dy);
+
+    if (dist > JOY_MAX_DIST) {
+      const ratio = JOY_MAX_DIST / dist;
+      dx *= ratio;
+      dy *= ratio;
+    }
+    joyKnob.style.transform = `translate(${dx}px, ${dy}px)`;
+
+    if (dist < JOY_DEAD_ZONE) {
+      joyDir = -1;
+    } else {
+      if (Math.abs(dx) > Math.abs(dy)) {
+        joyDir = dx > 0 ? 1 : 3; // right : left
+      } else {
+        joyDir = dy > 0 ? 2 : 0; // down : up
+      }
+    }
+  }
+
+  function resetJoystick() {
+    joyPointerId = null;
+    joyDir = -1;
+    joyKnob.classList.remove('dragging');
+    joyKnob.style.transform = 'translate(0px, 0px)';
+  }
+
+  joyZone.addEventListener('pointerdown', (e) => {
+    e.preventDefault();
+    initAudio();
+    if (joyPointerId !== null) return;
+    joyPointerId = e.pointerId;
+    joyZone.setPointerCapture(e.pointerId);
+    joyKnob.classList.add('dragging');
+    updateJoystick(e.clientX, e.clientY);
+  });
+
+  joyZone.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== joyPointerId) return;
+    e.preventDefault();
+    updateJoystick(e.clientX, e.clientY);
+  });
+
+  joyZone.addEventListener('pointerup', (e) => {
+    if (e.pointerId === joyPointerId) resetJoystick();
+  });
+  joyZone.addEventListener('pointercancel', (e) => {
+    if (e.pointerId === joyPointerId) resetJoystick();
+  });
+
+  // ---- Controls ----
+  function getLocalInput() {
+    let dir = -1;
+    if (joyDir !== -1) {
+      dir = joyDir;
+    } else if (keys['ArrowUp'] || keys['KeyW']) dir = 0;
+    else if (keys['ArrowRight'] || keys['KeyD']) dir = 1;
+    else if (keys['ArrowDown'] || keys['KeyS']) dir = 2;
+    else if (keys['ArrowLeft'] || keys['KeyA']) dir = 3;
+    const fire = touchFire || keys['Space'] || keys['Enter'];
+    return { dir, fire };
+  }
+
+  window.addEventListener('keydown', (e) => {
+    keys[e.code] = true;
+    if (['ArrowUp','ArrowDown','ArrowLeft','ArrowRight','Space'].includes(e.code)) {
+      e.preventDefault();
+    }
+  }, { passive: false });
+  window.addEventListener('keyup', (e) => { keys[e.code] = false; });
+
+  const fireBtn = document.getElementById('fire-btn');
+  const fireDown = (e) => { e.preventDefault(); initAudio(); touchFire = true; fireBtn.classList.add('active'); };
+  const fireUp = (e) => { e.preventDefault(); touchFire = false; fireBtn.classList.remove('active'); };
+  fireBtn.addEventListener('pointerdown', fireDown);
+  fireBtn.addEventListener('pointerup', fireUp);
+  fireBtn.addEventListener('pointercancel', fireUp);
+  fireBtn.addEventListener('pointerleave', fireUp);
+
+  // ---- Physics Helpers ----
+  function rectHit(ax, ay, aw, ah, bx, by, bw, bh) {
+    return ax < bx + bw && ax + aw > bx && ay < by + bh && ay + ah > by;
+  }
+
+  function tankBlocked(x, y, selfId) {
+    if (x < 0 || y < 0 || x + TANK_SIZE > SIZE || y + TANK_SIZE > SIZE) return true;
+    const minC = Math.floor(x / TILE);
+    const maxC = Math.floor((x + TANK_SIZE - 1) / TILE);
+    const minR = Math.floor(y / TILE);
+    const maxR = Math.floor((y + TANK_SIZE - 1) / TILE);
+    for (let r = minR; r <= maxR; r++) {
+      for (let c = minC; c <= maxC; c++) {
+        const t = map[r][c];
+        if (isBrickTile(t) || t === 2 || t === 4) return true;
+      }
+    }
+    for (const other of tanks) {
+      if (other.id !== selfId && other.alive) {
+        if (rectHit(x, y, TANK_SIZE, TANK_SIZE, other.x, other.y, TANK_SIZE, TANK_SIZE)) return true;
+      }
+    }
+    return false;
+  }
+
+  function spawnParticles(x, y, color, count = 12) {
+    for (let i = 0; i < count; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 140;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang) * spd,
+        vy: Math.sin(ang) * spd,
+        life: 0.25 + Math.random() * 0.35,
+        size: 3 + Math.random() * 5,
+        color
+      });
+    }
+  }
+
+  function fireTank(t) {
+    if (!t.alive || t.cd > 0) return;
+    t.cd = Math.max(0.60, FIRE_COOLDOWN - (t.power || 0) * 0.11);
+    const cx = t.x + TANK_SIZE / 2;
+    const cy = t.y + TANK_SIZE / 2;
+    const offsets = (t.power || 0) >= 3 ? [-7, 7] : [0];
+    for (const offset of offsets) {
+      bullets.push({ owner: t.id,
+        x: cx + DX[t.dir] * 18 + (t.dir % 2 === 0 ? offset : 0),
+        y: cy + DY[t.dir] * 18 + (t.dir % 2 === 1 ? offset : 0),
+        dir: t.dir, speed: BULLET_SPEED + (t.power || 0) * 35, piercing: (t.piercingTimer || 0) > 0, lastTile: '' });
+    }
+    sfxShoot();
+  }
+
+  // ---- Bot AI ----
+  function getBotInput(id, dt) {
+    const b = tanks.find(t => t.id === id);
+    if (!b || !b.alive) return { dir: -1, fire: false };
+    const enemies = tanks.filter(t => t.alive && teamOf(t.id) !== teamOf(id));
+    const p = enemies.sort((a, z) => Math.hypot(a.x - b.x, a.y - b.y) - Math.hypot(z.x - b.x, z.y - b.y))[0];
+    const brain = botBrains[id] || (botBrains[id] = { dir: 2, timer: Math.random() * 0.5, stuck: 0 });
+    brain.timer -= dt;
+    let fire = false;
+    if (p && p.alive) {
+      const sameCol = Math.abs(b.x - p.x) < 30;
+      const sameRow = Math.abs(b.y - p.y) < 30;
+      if (sameCol) { brain.dir = p.y < b.y ? 0 : 2; fire = true; }
+      else if (sameRow) { brain.dir = p.x < b.x ? 3 : 1; fire = true; }
+    }
+    if (brain.timer <= 0) {
+      brain.timer = 0.65 + Math.random() * 1.25;
+      if (p && p.alive && Math.random() < 0.78) {
+        if (Math.abs(p.x - b.x) > Math.abs(p.y - b.y)) brain.dir = p.x < b.x ? 3 : 1;
+        else brain.dir = p.y < b.y ? 0 : 2;
+      } else brain.dir = Math.floor(Math.random() * 4);
+      if (Math.random() < 0.55) fire = true;
+    }
+    const canMove = dir => !tankBlocked(b.x + DX[dir] * 5, b.y + DY[dir] * 5, id);
+    if (!canMove(brain.dir)) {
+      brain.stuck = (brain.stuck || 0) + dt;
+      const options = [0, 1, 2, 3].filter(dir => canMove(dir));
+      if (options.length) {
+        const toward = p ? options.sort((a, z) => {
+          const da = Math.hypot(b.x + DX[a] * 40 - p.x, b.y + DY[a] * 40 - p.y);
+          const dz = Math.hypot(b.x + DX[z] * 40 - p.x, b.y + DY[z] * 40 - p.y);
+          return da - dz;
+        }) : options;
+        brain.dir = brain.stuck > 0.35 ? toward[Math.floor(Math.random() * Math.min(2, toward.length))] : toward[0];
+        brain.timer = 0.25;
+      } else {
+        brain.timer = 0.2;
+        fire = !!p;
+      }
+    } else {
+      brain.stuck = 0;
+    }
+    if (p && Math.abs(p.x - b.x) < 34 && Math.abs(p.y - b.y) < 34) fire = true;
+    return { dir: brain.dir, fire };
+  }
+
+  // ---- Classic Battle City bonuses ----
+  const BONUS_TYPES = ['star', 'star', 'star', 'star', 'star', 'star', 'helmet', 'grenade', 'clock', 'shield', 'piercing'];
+  const BONUS_STYLE = {
+    star: { color: '#f6e05e', mark: '★' },
+    helmet: { color: '#63b3ed', mark: 'H' },
+    grenade: { color: '#fc8181', mark: '✹' },
+    clock: { color: '#9ae6b4', mark: '◷' },
+    shield: { color: '#63e6ff', mark: '⬡' },
+    piercing: { color: '#f6ad55', mark: 'P' }
+  };
+
+  function spawnBonus() {
+    if (bonuses.length >= 2) return;
+    const candidates = [];
+    for (let r = 1; r < GRID - 1; r++) for (let c = 1; c < GRID - 1; c++) {
+      if (map[r][c] !== 0 && map[r][c] !== 3) continue;
+      const x = c * TILE + 8, y = r * TILE + 8;
+      if (tanks.some(t => t.alive && rectHit(x, y, 24, 24, t.x, t.y, TANK_SIZE, TANK_SIZE))) continue;
+      if (bonuses.some(b => rectHit(x, y, 24, 24, b.x, b.y, 24, 24))) continue;
+      candidates.push({ x, y });
+    }
+    if (!candidates.length) return;
+    const pos = candidates[Math.floor(Math.random() * candidates.length)];
+    bonuses.push({ ...pos, type: BONUS_TYPES[Math.floor(Math.random() * BONUS_TYPES.length)], life: 12 });
+  }
+
+  function collectBonus(t, bonus) {
+    if (bonus.type === 'star') {
+      t.power = Math.min(5, (t.power || 0) + 1);
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#f6e05e', 18);
+    } else if (bonus.type === 'helmet') {
+      t.invuln = Math.max(t.invuln || 0, 8);
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#63b3ed', 18);
+    } else if (bonus.type === 'grenade') {
+      for (const enemy of tanks) {
+        if (teamOf(enemy.id) !== teamOf(t.id) && enemy.alive) {
+          enemy.alive = false;
+          enemy.power = Math.max(0, (enemy.power || 0) - 1);
+          enemy.respawn = 1.6;
+          score[teamOf(t.id)]++;
+          createExplosion(enemy.x + TANK_SIZE / 2, enemy.y + TANK_SIZE / 2);
+          spawnParticles(enemy.x + TANK_SIZE / 2, enemy.y + TANK_SIZE / 2, '#fc8181', 22);
+        }
+      }
+      updateHud();
+      sfxBoom();
+    } else if (bonus.type === 'clock') {
+      freezeTimer = 7;
+      freezeTeam = 1 - teamOf(t.id);
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#9ae6b4', 18);
+    } else if (bonus.type === 'shield') {
+      t.shield = true;
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#63e6ff', 22);
+    } else if (bonus.type === 'piercing') {
+      t.piercingTimer = Math.max(t.piercingTimer || 0, 10);
+      spawnParticles(bonus.x + 12, bonus.y + 12, '#f6ad55', 22);
+    }
+    beep(760, 0.18, 'triangle', 0.1, 1150);
+  }
+
+  function createExplosion(x, y) {
+    explosions.push({ x, y, life: 0.62, maxLife: 0.62 });
+    spawnParticles(x, y, '#f6ad55', 28);
+    spawnParticles(x, y, '#fff3c4', 12);
+  }
+
+  function updateBonuses(dt) {
+    bonusSpawnTimer -= dt;
+    if (bonusSpawnTimer <= 0) {
+      spawnBonus();
+      bonusSpawnTimer = 3 + Math.random() * 2;
+    }
+    for (let i = bonuses.length - 1; i >= 0; i--) {
+      const bonus = bonuses[i];
+      bonus.life -= dt;
+      if (bonus.life <= 0) { bonuses.splice(i, 1); continue; }
+      for (const t of tanks) {
+        if (t.alive && rectHit(bonus.x, bonus.y, 24, 24, t.x, t.y, TANK_SIZE, TANK_SIZE)) {
+          collectBonus(t, bonus);
+          bonuses.splice(i, 1);
+          break;
+        }
+      }
+    }
+  }
+
+  // ---- Simulation Step (Authoritative on Host / Bot) ----
+  function stepSim(dt) {
+    const inputs = {};
+    if (freezeTimer > 0) freezeTimer = Math.max(0, freezeTimer - dt);
+    updateRegeneratingWalls(dt);
+    inputs[0] = getLocalInput();
+    if (mode === 'bot') {
+      // Drive every tank explicitly marked as a bot; do not assume IDs match array indexes.
+      for (const bot of tanks) if (bot.isBot) inputs[bot.id] = getBotInput(bot.id, dt);
+    } else {
+      for (const id of [1, 2]) inputs[id] = remoteInputs[id] || { dir: -1, fire: false };
+      if (mode === 'host' && teamMode) {
+        for (const bot of tanks) if (bot.isBot) inputs[bot.id] = getBotInput(bot.id, dt);
+      }
+    }
+
+    for (const t of tanks) {
+      if (!t.alive) {
+        t.respawn -= dt;
+        if (t.respawn <= 0) {
+          const remainingPower = t.power || 0;
+          Object.assign(t, spawnTank(t.id));
+          t.power = remainingPower;
+        }
+        continue;
+      }
+      if (t.invuln > 0) t.invuln = Math.max(0, t.invuln - dt);
+      if (t.piercingTimer > 0) t.piercingTimer = Math.max(0, t.piercingTimer - dt);
+      if (t.cd > 0) t.cd = Math.max(0, t.cd - dt);
+
+      const inp = freezeTimer > 0 && teamOf(t.id) === freezeTeam ? { dir: -1, fire: false } : (inputs[t.id] || { dir: -1, fire: false });
+      if (inp.dir !== -1) {
+        t.dir = inp.dir;
+        const tankSpeed = SPEED + Math.min(5, t.power || 0) * 12;
+        const nx = t.x + DX[t.dir] * tankSpeed * dt;
+        const ny = t.y + DY[t.dir] * tankSpeed * dt;
+        if (!tankBlocked(nx, ny, t.id)) {
+          t.x = nx;
+          t.y = ny;
+        } else {
+          // Mild corner assist
+          const stepX = t.x + DX[t.dir] * 1.5;
+          const stepY = t.y + DY[t.dir] * 1.5;
+          if (!tankBlocked(stepX, stepY, t.id)) {
+            t.x = stepX;
+            t.y = stepY;
+          }
+        }
+      }
+      if (inp.fire) fireTank(t);
+    }
+
+    // Bullets
+    for (let i = bullets.length - 1; i >= 0; i--) {
+      const b = bullets[i];
+      const bulletSpeed = b.speed || BULLET_SPEED;
+      b.x += DX[b.dir] * bulletSpeed * dt;
+      b.y += DY[b.dir] * bulletSpeed * dt;
+
+      if (b.x < 0 || b.y < 0 || b.x > SIZE || b.y > SIZE) {
+        spawnParticles(b.x, b.y, '#cbd5e0', 5);
+        bullets.splice(i, 1);
+        continue;
+      }
+
+      const c = Math.floor(b.x / TILE);
+      const r = Math.floor(b.y / TILE);
+      if (r >= 0 && r < GRID && c >= 0 && c < GRID) {
+        const tile = map[r][c];
+        const tileKey = r + ':' + c;
+        if (isBrickTile(tile) && b.lastTile !== tileKey) {
+          damageBrick(r, c, b);
+          if (!b.piercing) {
+            bullets.splice(i, 1);
+            continue;
+          }
+          b.lastTile = tileKey;
+        } else if (tile === 2 && b.piercing && b.lastTile !== tileKey) {
+          map[r][c] = 0;
+          spawnParticles(b.x, b.y, '#e2e8f0', 12);
+          sfxHitWall();
+          b.lastTile = tileKey;
+        } else if (tile === 2 && b.lastTile !== tileKey) {
+          spawnParticles(b.x, b.y, '#e2e8f0', 6);
+          sfxHitWall();
+          bullets.splice(i, 1);
+          continue;
+        }
+      }
+
+      // Hit tank
+      let removed = false;
+      for (const t of tanks) {
+        if (t.alive && teamOf(t.id) !== teamOf(b.owner) && rectHit(b.x - 4, b.y - 4, 8, 8, t.x, t.y, TANK_SIZE, TANK_SIZE)) {
+          if (t.shield) {
+            t.shield = false;
+            spawnParticles(t.x + TANK_SIZE / 2, t.y + TANK_SIZE / 2, '#63e6ff', 18);
+            beep(520, 0.16, 'triangle', 0.1, 180);
+          } else if (t.invuln <= 0) {
+            t.alive = false;
+            t.power = Math.max(0, (t.power || 0) - 1);
+            t.respawn = 1.6;
+            score[teamOf(b.owner)]++;
+            updateHud();
+            createExplosion(t.x + TANK_SIZE / 2, t.y + TANK_SIZE / 2);
+            spawnParticles(t.x + TANK_SIZE / 2, t.y + TANK_SIZE / 2, '#f6ad55', 22);
+            sfxBoom();
+          } else {
+            spawnParticles(b.x, b.y, '#fff', 6);
+          }
+          bullets.splice(i, 1);
+          removed = true;
+          break;
+        }
+      }
+      if (removed) continue;
+    }
+
+    updateBonuses(dt);
+
+    // Bullet vs Bullet (safe removal)
+    const toRemove = new Set();
+    for (let i = 0; i < bullets.length; i++) {
+      for (let j = i + 1; j < bullets.length; j++) {
+        if (!toRemove.has(i) && !toRemove.has(j) && Math.hypot(bullets[i].x - bullets[j].x, bullets[i].y - bullets[j].y) < 10) {
+          spawnParticles((bullets[i].x + bullets[j].x) / 2, (bullets[i].y + bullets[j].y) / 2, '#fefcbf', 6);
+          toRemove.add(i);
+          toRemove.add(j);
+        }
+      }
+    }
+    if (toRemove.size > 0) {
+      bullets = bullets.filter((_, idx) => !toRemove.has(idx));
+    }
+  }
+
+  function stepParticles(dt) {
+    for (let i = explosions.length - 1; i >= 0; i--) {
+      explosions[i].life -= dt;
+      if (explosions[i].life <= 0) explosions.splice(i, 1);
+    }
+    for (let i = particles.length - 1; i >= 0; i--) {
+      const p = particles[i];
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.life -= dt;
+      if (p.life <= 0) particles.splice(i, 1);
+    }
+  }
+
+  // ---- Drawing ----
+  function drawTile(r, c, type) {
+    const x = c * TILE;
+    const y = r * TILE;
+    if (isBrickTile(type)) {
+      const mask = brickMask(type);
+      ctx.fillStyle = '#a43820';
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.fillStyle = '#c85a32';
+      if (mask & 1) ctx.fillRect(x + 2, y + 2, TILE / 2 - 3, TILE / 2 - 4);
+      if (mask & 2) ctx.fillRect(x + TILE / 2 + 1, y + 2, TILE / 2 - 3, TILE / 2 - 4);
+      if (mask & 4) ctx.fillRect(x + 2, y + TILE / 2 + 2, TILE / 2 - 3, TILE / 2 - 4);
+      if (mask & 8) ctx.fillRect(x + TILE / 2 + 1, y + TILE / 2 + 2, TILE / 2 - 3, TILE / 2 - 4);
+      ctx.fillStyle = '#7b2a18';
+      if (mask & 3) ctx.fillRect(x, y + TILE / 2 - 1, TILE, 2);
+      if ((mask & 5) === 5 || (mask & 10) === 10) ctx.fillRect(x + TILE / 2 - 1, y, 2, TILE);
+    } else if (type === 2) {
+      ctx.fillStyle = '#718096';
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.fillStyle = '#cbd5e0';
+      ctx.fillRect(x + 4, y + 4, TILE - 8, TILE - 8);
+      ctx.fillStyle = '#a0aec0';
+      ctx.fillRect(x + 8, y + 8, TILE - 16, TILE - 16);
+    } else if (type === 4) {
+      ctx.fillStyle = '#2b6cb0';
+      ctx.fillRect(x, y, TILE, TILE);
+      ctx.fillStyle = '#4299e1';
+      ctx.fillRect(x + 4, y + 10, 12, 3);
+      ctx.fillRect(x + 18, y + 26, 14, 3);
+    }
+  }
+
+  function drawTank(t) {
+    if (!t.alive) return;
+    if (t.invuln > 0 && Math.floor(performance.now() / 80) % 2 === 0) {
+      ctx.globalAlpha = 0.5;
+    }
+    const cx = t.x + TANK_SIZE / 2;
+    const cy = t.y + TANK_SIZE / 2;
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.rotate(t.dir * Math.PI / 2);
+
+    // Treads
+    ctx.fillStyle = '#2d3748';
+    ctx.fillRect(-15, -14, 7, 28);
+    ctx.fillRect(8, -14, 7, 28);
+    ctx.fillStyle = '#4a5568';
+    for (let y = -12; y <= 10; y += 6) {
+      ctx.fillRect(-15, y, 7, 2);
+      ctx.fillRect(8, y, 7, 2);
+    }
+    // Body (players have a bright double outline; bots have a red marker).
+    ctx.fillStyle = t.color;
+    ctx.fillRect(-9, -11, 18, 22);
+    ctx.strokeStyle = t.isBot ? '#7f1d1d' : '#ffffff'; ctx.lineWidth = t.isBot ? 2 : 3; ctx.strokeRect(-10, -12, 20, 24);
+    // Turret
+    ctx.fillStyle = '#1a202c';
+    ctx.fillRect(-5, -5, 10, 10);
+    ctx.fillStyle = t.color;
+    ctx.fillRect(-4, -4, 8, 8);
+    // Barrel
+    ctx.fillStyle = t.barrel;
+    ctx.fillRect(-2.5, -18, 5, 14);
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    ctx.save(); ctx.font = 'bold 10px Arial'; ctx.textAlign = 'center'; ctx.fillStyle = '#fff'; ctx.strokeStyle = '#111'; ctx.lineWidth = 3;
+    const tag = t.isBot ? 'BOT' : 'P' + (t.id + 1); ctx.strokeText(tag, cx, t.y + TANK_SIZE + 9); ctx.fillText(tag, cx, t.y + TANK_SIZE + 9); ctx.restore();
+
+    // One-hit shield: a bright outline around the whole tank model.
+    if (t.shield) {
+      ctx.save();
+      ctx.globalAlpha = 0.85 + Math.sin(performance.now() / 90) * 0.15;
+      ctx.strokeStyle = '#63e6ff';
+      ctx.lineWidth = 3;
+      ctx.shadowColor = '#63e6ff';
+      ctx.shadowBlur = 9;
+      ctx.strokeRect(t.x - 3, t.y - 3, TANK_SIZE + 6, TANK_SIZE + 6);
+      ctx.restore();
+    }
+
+    if ((t.piercingTimer || 0) > 0) {
+      ctx.save();
+      ctx.font = 'bold 12px Arial'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = '#f6ad55'; ctx.strokeStyle = '#17202a'; ctx.lineWidth = 3;
+      ctx.strokeText('P', cx, t.y - 19); ctx.fillText('P', cx, t.y - 19);
+      ctx.restore();
+    }
+
+    // Visible upgrade level: gold stars above the tank.
+    const level = Math.min(5, t.power || 0);
+    if (level > 0) {
+      ctx.save();
+      ctx.font = 'bold 12px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.lineWidth = 3;
+      ctx.strokeStyle = '#17202a';
+      ctx.fillStyle = '#f6e05e';
+      const mark = '★'.repeat(level);
+      ctx.strokeText(mark, cx, t.y - 7);
+      ctx.fillText(mark, cx, t.y - 7);
+      ctx.restore();
+    }
+  }
+
+  function render() {
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, SIZE, SIZE);
+
+    // Clearly marked spawn zones: player area at bottom, bot area at top.
+    ctx.save();
+    ctx.fillStyle = 'rgba(56,189,248,0.10)'; ctx.fillRect(0, SIZE - 84, SIZE, 84);
+    ctx.strokeStyle = 'rgba(56,189,248,0.75)'; ctx.lineWidth = 2; ctx.strokeRect(4, SIZE - 80, SIZE - 8, 72);
+    ctx.fillStyle = '#7dd3fc'; ctx.font = 'bold 12px Arial'; ctx.fillText('ЗОНА ИГРОКОВ P1 / P2 / P3', 12, SIZE - 62);
+    ctx.fillStyle = 'rgba(239,68,68,0.10)'; ctx.fillRect(0, 0, SIZE, 76);
+    ctx.strokeStyle = 'rgba(239,68,68,0.75)'; ctx.strokeRect(4, 4, SIZE - 8, 68);
+    ctx.fillStyle = '#fca5a5'; ctx.fillText('ЗОНА БОТОВ', 12, 20);
+    ctx.restore();
+
+    // Base tiles (except bushes)
+    for (let r = 0; r < GRID; r++) {
+      for (let c = 0; c < GRID; c++) {
+        if (map[r][c] !== 0 && map[r][c] !== 3) drawTile(r, c, map[r][c]);
+      }
+    }
+
+    // Bonus items
+    for (const bonus of bonuses) {
+      const style = BONUS_STYLE[bonus.type];
+      const pulse = 0.88 + Math.sin(performance.now() / 120) * 0.12;
+      ctx.save();
+      ctx.globalAlpha = bonus.life < 3 && Math.floor(performance.now() / 150) % 2 === 0 ? 0.35 : 1;
+      ctx.translate(bonus.x + 12, bonus.y + 12);
+      ctx.scale(pulse, pulse);
+      ctx.fillStyle = style.color;
+      ctx.fillRect(-11, -11, 22, 22);
+      ctx.strokeStyle = '#fff';
+      ctx.lineWidth = 2;
+      ctx.strokeRect(-11, -11, 22, 22);
+      ctx.fillStyle = '#17202a';
+      ctx.font = 'bold 17px Arial';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillText(style.mark, 0, 1);
+      ctx.restore();
+    }
+
+    // Explosions
+    for (const ex of explosions) {
+      const p = 1 - ex.life / ex.maxLife;
+      const radius = 5 + p * 34;
+      ctx.save();
+      ctx.globalAlpha = Math.max(0, ex.life / ex.maxLife);
+      ctx.strokeStyle = '#ffb347';
+      ctx.lineWidth = 5 - p * 3;
+      ctx.beginPath(); ctx.arc(ex.x, ex.y, radius, 0, Math.PI * 2); ctx.stroke();
+      ctx.fillStyle = '#fff3c4';
+      ctx.beginPath(); ctx.arc(ex.x, ex.y, Math.max(2, 13 - p * 13), 0, Math.PI * 2); ctx.fill();
+      ctx.restore();
+    }
+
+    // Tanks
+    tanks.forEach(drawTank);
+
+    // Bullets
+    ctx.fillStyle = '#fff';
+    for (const b of bullets) {
+      ctx.fillRect(b.x - 3, b.y - 3, 6, 6);
+    }
+
+    // Bushes on top
+    for (let r = 0; r < GRID; r++) {
+      for (let c = 0; c < GRID; c++) {
+        if (map[r][c] === 3) {
+          const x = c * TILE;
+          const y = r * TILE;
+          ctx.fillStyle = 'rgba(47, 133, 90, 0.85)';
+          ctx.fillRect(x, y, TILE, TILE);
+          ctx.fillStyle = 'rgba(72, 187, 120, 0.7)';
+          ctx.fillRect(x + 4, y + 6, 12, 10);
+          ctx.fillRect(x + 22, y + 20, 12, 10);
+        }
+      }
+    }
+
+    // Particles
+    for (const p of particles) {
+      ctx.fillStyle = p.color;
+      ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
+    }
+  }
+
+  // ---- Main Loop ----
+  let lastTime = performance.now();
+  function loop(now) {
+    const dt = Math.min(0.05, (now - lastTime) / 1000);
+    lastTime = now;
+
+    if (gameStarted) {
+      if (mode === 'host' || mode === 'bot') {
+        stepSim(dt);
+        if (mode === 'host' && conn && conn.open) {
+          netTimer += dt;
+          if (netTimer >= 0.033) { // ~30 Hz sync
+            netTimer = 0;
+            Object.values(remoteConnections).forEach(c => { if (c && c.open) c.send({ t: 'state', map, tanks, bullets, bonuses, freezeTimer, freezeTeam, teamMode, wallRespawnTimer, explosions, particles, score }); });
+          }
+        }
+      } else if (mode === 'client' && conn && conn.open) {
+        netTimer += dt;
+        if (netTimer >= 0.033) {
+          netTimer = 0;
+          conn.send({ t: 'input', input: getLocalInput(), playerId: localPlayerId });
+        }
+      }
+      stepParticles(dt);
+      render();
+    }
+    requestAnimationFrame(loop);
+  }
+  requestAnimationFrame(loop);
+
+  // ---- Networking (PeerJS with 4-digit code) ----
+  function setStatus(msg, cls = '') {
+    statusEl.textContent = msg;
+    statusEl.className = cls;
+  }
+
+  function gen4DigitCode() {
+    return String(Math.floor(1000 + Math.random() * 9000));
+  }
+
+  function setupHost() {
+    initAudio();
+    if (typeof Peer === 'undefined') {
+      setStatus('Не загрузился модуль сети (PeerJS). Проверьте интернет.', 'err');
+      return;
+    }
+    if (peer) peer.destroy();
+    conn = null;
+    Object.keys(remoteConnections).forEach(k => delete remoteConnections[k]);
+    Object.keys(remoteInputs).forEach(k => delete remoteInputs[k]);
+    gameStarted = false;
+    networkBotCount = Math.min(3, Math.max(0, Number(document.getElementById('network-bot-count').value) || 0));
+    myCode = gen4DigitCode();
+    document.getElementById('my-code').textContent = myCode;
+    document.getElementById('code-display').style.display = 'block';
+    setStatus('Создание комнаты...');
+
+    peer = new Peer(PREFIX + myCode);
+    peer.on('open', () => {
+      setStatus(networkBotCount ? 'Комната готова. После подключения начнётся командная игра с ' + networkBotCount + ' бот(ами).' : 'Комната готова. Ждём второго игрока...', 'ok');
+    });
+    peer.on('error', (err) => {
+      if (err.type === 'unavailable-id') {
+        setupHost();
+      } else {
+        setStatus('Ошибка сети: ' + err.type, 'err');
+      }
+    });
+    peer.on('connection', (c) => {
+      const occupied = Object.keys(remoteConnections).map(Number);
+      const playerId = [1, 2].find(id => !remoteConnections[id]);
+      if (playerId === undefined) { c.close(); setStatus('Комната заполнена: максимум 3 игрока.', 'err'); return; }
+      remoteConnections[playerId] = c;
+      if (!conn) conn = c;
+      let welcomed = false;
+      const welcome = () => {
+        if (welcomed || !c.open) return;
+        welcomed = true;
+        c.send({ t: 'welcome', playerId });
+        if (!gameStarted) {
+          startGame('host', 'Код: ' + myCode);
+          setStatus('Игрок подключён. Можно подключить ещё одного (максимум 3 игрока).', 'ok');
+        } else {
+          const existing = tanks.find(t => t.id === playerId);
+          if (existing) Object.assign(existing, spawnTank(playerId));
+          else tanks.push(spawnTank(playerId));
+          remoteInputs[playerId] = { dir: -1, fire: false };
+          setStatus('Подключился игрок P' + (playerId + 1) + '. В комнате ' + (Object.keys(remoteConnections).length + 1) + ' игрока.', 'ok');
+        }
+      };
+      c.on('open', welcome);
+      c.on('data', data => {
+        if (data && data.t === 'input' && data.input) {
+          const dir = Number(data.input.dir);
+          remoteInputs[playerId] = { dir: Number.isInteger(dir) && dir >= -1 && dir <= 3 ? dir : -1, fire: data.input.fire === true };
+        }
+      });
+      c.on('close', () => {
+        delete remoteConnections[playerId]; delete remoteInputs[playerId];
+        const tank = tanks.find(t => t.id === playerId);
+        if (tank) { tank.alive = false; tank.respawn = 999999; }
+        if (conn === c) conn = Object.values(remoteConnections)[0] || null;
+        setStatus('Игрок P' + (playerId + 1) + ' вышел. Место свободно — он может подключиться снова.', 'ok');
+      });
+      c.on('error', () => setStatus('Ошибка соединения с игроком P' + (playerId + 1) + '.', 'err'));
+      if (c.open) welcome();
+      setTimeout(() => { if (!welcomed && !c.open) { setStatus('Не удалось установить соединение за 15 секунд.', 'err'); c.close(); } }, 15000);
+    });
+  }
+
+  function joinRoom() {
+    initAudio();
+    if (typeof Peer === 'undefined') {
+      setStatus('Не загрузился модуль сети (PeerJS). Проверьте интернет.', 'err');
+      return;
+    }
+    const raw = document.getElementById('join-input').value.replace(/\D/g, '');
+    if (raw.length !== 4) {
+      setStatus('Введите ровно 4 цифры!', 'err');
+      return;
+    }
+    if (peer) peer.destroy();
+    conn = null;
+    localPlayerId = 1;
+    gameStarted = false;
+    setStatus('Подключение к ' + raw + '...');
+    peer = new Peer();
+    peer.on('open', () => {
+      conn = peer.connect(PREFIX + raw, { reliable: true });
+      let started = false;
+      conn.on('open', () => setStatus('Соединение установлено, получаем место игрока...'));
+      conn.on('data', (data) => {
+        if (data && data.t === 'welcome' && Number.isInteger(data.playerId)) {
+          localPlayerId = data.playerId;
+          if (!started) { started = true; setStatus('Ты игрок P' + (localPlayerId + 1) + '.', 'ok'); startGame('client', 'Код: ' + raw); localPlayerId = data.playerId; }
+          return;
+        }
+        if (data && data.t === 'state' && Array.isArray(data.score)) {
+          if (Array.isArray(data.map) && Array.isArray(data.tanks) && Array.isArray(data.bullets)) {
+            map = data.map;
+            tanks = data.tanks;
+            bullets = data.bullets;
+            if (Array.isArray(data.bonuses)) bonuses = data.bonuses;
+            if (Number.isFinite(data.freezeTimer)) freezeTimer = data.freezeTimer;
+            if (Number.isFinite(data.freezeTeam)) freezeTeam = data.freezeTeam;
+            if (typeof data.teamMode === 'boolean') teamMode = data.teamMode;
+            if (Number.isFinite(data.wallRespawnTimer)) wallRespawnTimer = data.wallRespawnTimer;
+            if (Array.isArray(data.explosions)) explosions = data.explosions;
+            if (Array.isArray(data.particles)) particles = data.particles;
+          }
+          if (score[0] !== data.score[0] || score[1] !== data.score[1]) sfxBoom();
+          score = data.score;
+          updateHud();
+        }
+      });
+      conn.on('close', () => {
+        if (!gameStarted) setStatus('Не удалось подключиться: соединение закрыто. Проверь код и попробуй снова.', 'err');
+        else setStatus('Соединение с хостом потеряно. Обнови страницу для повторного входа.', 'err');
+        conn = null;
+      });
+      conn.on('error', () => setStatus('Не удалось подключиться к коду ' + raw + '. Проверь код и интернет.', 'err'));
+      setTimeout(() => {
+        if (!started && conn && !conn.open) { setStatus('Хост не ответил за 15 секунд. Проверь код и попробуй снова.', 'err'); conn.close(); }
+      }, 15000);
+    });
+    peer.on('error', (err) => setStatus('Ошибка сети: ' + err.type, 'err'));
+  }
+
+  document.getElementById('btn-host').addEventListener('click', setupHost);
+  document.getElementById('btn-join').addEventListener('click', joinRoom);
+  document.getElementById('join-input').addEventListener('input', (e) => {
+    e.target.value = e.target.value.replace(/\D/g, '').slice(0, 4);
+  });
+  document.getElementById('btn-bot').addEventListener('click', () => startGame('bot', 'vs ' + document.getElementById('bot-count').value + ' бот(ов)'));
+  document.getElementById('exit-btn').addEventListener('click', () => {
+    if (!gameStarted) return;
+    if (!window.confirm('Выйти из текущей игры и вернуться в меню?')) return;
+    gameStarted = false;
+    mode = 'none';
+    resetJoystick();
+    touchFire = false;
+    if (conn) { try { conn.close(); } catch (e) {} conn = null; }
+    if (mode === 'host') Object.values(remoteConnections).forEach(c => { try { c.close(); } catch (e) {} });
+    if (peer) { try { peer.destroy(); } catch (e) {} peer = null; }
+    Object.keys(remoteConnections).forEach(k => delete remoteConnections[k]);
+    Object.keys(remoteInputs).forEach(k => delete remoteInputs[k]);
+    document.getElementById('exit-btn').classList.remove('visible');
+    document.getElementById('code-display').style.display = 'none';
+    setStatus('Ты вышел из игры. Можно начать новую.', 'ok');
+    lobbyEl.classList.remove('hidden');
+    roomBadge.textContent = 'v15 • Офлайн';
+  });
+})();
+</script>
+</body>
+</html>
