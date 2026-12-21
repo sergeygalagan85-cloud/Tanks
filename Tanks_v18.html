@@ -1440,26 +1440,27 @@
           if (!started) { started = true; setStatus('Ты игрок P' + (localPlayerId + 1) + '.', 'ok'); startGame('client', 'Код: ' + raw); localPlayerId = data.playerId; }
           return;
         }
-        if (data && data.t === 'state' && Array.isArray(data.score)) {
-          if (Array.isArray(data.map) && Array.isArray(data.tanks) && Array.isArray(data.bullets)) {
+        if (data && data.t === 'state' && Array.isArray(data.score) && data.score.length === 2 && data.score.every(v => Number.isFinite(v) && v >= 0 && v <= 1000000000)) {
+          const boundedArray = (value, max) => Array.isArray(value) && value.length <= max;
+          if (boundedArray(data.map, 100) && boundedArray(data.tanks, 32) && boundedArray(data.bullets, 512)) {
             map = data.map;
             tanks = data.tanks;
             bullets = data.bullets;
-            if (Array.isArray(data.bonuses)) bonuses = data.bonuses;
-            if (Number.isFinite(data.freezeTimer)) freezeTimer = data.freezeTimer;
-            if (Number.isFinite(data.freezeTeam)) freezeTeam = data.freezeTeam;
+            if (boundedArray(data.bonuses, 50)) bonuses = data.bonuses;
+            if (Number.isFinite(data.freezeTimer) && Math.abs(data.freezeTimer) <= 3600000) freezeTimer = data.freezeTimer;
+            if (Number.isInteger(data.freezeTeam) && data.freezeTeam >= -1 && data.freezeTeam <= 2) freezeTeam = data.freezeTeam;
             if (typeof data.teamMode === 'boolean') teamMode = data.teamMode;
-            if (Number.isFinite(data.wallRespawnTimer)) wallRespawnTimer = data.wallRespawnTimer;
-            if (Array.isArray(data.explosions)) explosions = data.explosions;
-            if(Array.isArray(data.particles))particles=data.particles;
-            if(Array.isArray(data.teamStreak))teamStreak=data.teamStreak;
-            if(data.worldEvent!==undefined)worldEvent=data.worldEvent;
-            if(Number.isFinite(data.worldEventTimer))worldEventTimer=data.worldEventTimer;
-            if(Array.isArray(data.baseProgress))baseProgress=data.baseProgress;
-            if(Array.isArray(data.baseCooldown))baseCooldown=data.baseCooldown;
-            if(Number.isFinite(data.bossTimer))bossTimer=data.bossTimer;
-            if(Number.isFinite(data.bossSerial))bossSerial=data.bossSerial;
-          }
+            if (Number.isFinite(data.wallRespawnTimer) && Math.abs(data.wallRespawnTimer) <= 3600000) wallRespawnTimer = data.wallRespawnTimer;
+            if (boundedArray(data.explosions, 256)) explosions = data.explosions;
+            if (boundedArray(data.particles, 2000)) particles = data.particles;
+            if (boundedArray(data.teamStreak, 8)) teamStreak = data.teamStreak;
+            if (typeof data.worldEvent === 'string' && data.worldEvent.length <= 40) worldEvent = data.worldEvent;
+            if (Number.isFinite(data.worldEventTimer) && Math.abs(data.worldEventTimer) <= 3600000) worldEventTimer = data.worldEventTimer;
+            if (boundedArray(data.baseProgress, 4)) baseProgress = data.baseProgress;
+            if (boundedArray(data.baseCooldown, 4)) baseCooldown = data.baseCooldown;
+            if (Number.isFinite(data.bossTimer) && Math.abs(data.bossTimer) <= 3600000) bossTimer = data.bossTimer;
+            if (Number.isInteger(data.bossSerial) && data.bossSerial >= 0 && data.bossSerial <= 1000000) bossSerial = data.bossSerial;
+          } else return;
           if (score[0] !== data.score[0] || score[1] !== data.score[1]) sfxBoom();
           score = data.score;
           updateHud();
